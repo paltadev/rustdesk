@@ -13,6 +13,8 @@ import 'package:flutter_hbb/desktop/pages/view_camera_page.dart';
 import 'package:flutter_hbb/main.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/palta/estado.dart';
+import 'package:flutter_hbb/palta/tema.dart';
 import 'package:get/get.dart';
 import 'package:get/get_rx/src/rx_workers/utils/debouncer.dart';
 import 'package:scroll_pos/scroll_pos.dart';
@@ -528,13 +530,19 @@ class _DesktopTabState extends State<DesktopTab>
         if (stateGlobal.showTabBar.isTrue &&
             !(kUseCompatibleUiMode && isHideSingleItem())) {
           final showBottomDivider = _showTabBarBottomDivider(tabType);
-          return SizedBox(
-            height: _kTabBarHeight,
+          final alto = tabType == DesktopTabType.main
+              ? altoBarraPrincipal
+              : _kTabBarHeight;
+          return Container(
+            height: alto,
+            color: tabType == DesktopTabType.main &&
+                    Theme.of(context).brightness == Brightness.light
+                ? Palta.superficie
+                : null,
             child: Column(
               children: [
                 SizedBox(
-                  height:
-                      showBottomDivider ? _kTabBarHeight - 1 : _kTabBarHeight,
+                  height: showBottomDivider ? alto - 1 : alto,
                   child: _buildBar(),
                 ),
                 if (showBottomDivider)
@@ -649,16 +657,21 @@ class _DesktopTabState extends State<DesktopTab>
                       child: Row(children: [
                         Offstage(
                           offstage: !showLogo,
-                          child: loadIcon(16),
+                          child: loadIcon(20),
                         ),
                         Offstage(
                             offstage: !showTitle,
-                            child: const Text(
-                              "RustDesk",
-                              style: TextStyle(fontSize: 13),
-                            ).marginOnly(left: 2))
+                            child: Text(
+                              nombreDeEstaVersion,
+                              style: Palta.texto(13,
+                                  color: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
+                                          ?.color ??
+                                      Palta.tinta),
+                            ).marginOnly(left: 5))
                       ]).marginOnly(
-                        left: 5,
+                        left: 10,
                         right: 10,
                       ),
                     ),

@@ -21,6 +21,7 @@ import '../../common/widgets/chat_page.dart';
 import '../../models/file_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
+import '../../palta/tarjeta_conexion.dart';
 
 /// Set only by this window's own close control, and only once the user has confirmed. Any other
 /// way the window can go - a session logout closing every window, the window manager, a native
@@ -362,27 +363,8 @@ class ConnectionManagerState extends State<ConnectionManager>
 
 Widget buildConnectionCard(Client client) {
   return Consumer<ServerModel>(
-    builder: (context, value, child) => Column(
-      mainAxisAlignment: MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      key: ValueKey(client.id),
-      children: [
-        _CmHeader(client: client),
-        client.type_() == ClientType.file ||
-                client.type_() == ClientType.portForward ||
-                client.type_() == ClientType.terminal ||
-                client.disconnected
-            ? Offstage()
-            : _PrivilegeBoard(client: client),
-        Expanded(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: _CmControlPanel(client: client),
-          ),
-        )
-      ],
-    ).paddingSymmetric(vertical: 4.0, horizontal: 8.0),
-  );
+      builder: (context, model, _) =>
+          TarjetaConexion(key: ValueKey(client.id), client: client));
 }
 
 class _AppIcon extends StatelessWidget {
@@ -416,6 +398,8 @@ class _CloseButton extends StatelessWidget {
   }
 }
 
+// Palta PC: la tarjeta propia está en palta/tarjeta_conexion.dart. De acá hasta checkClickTime
+// quedan las originales sin usar, para integrar sin conflictos las versiones nuevas de RustDesk.
 class _CmHeader extends StatefulWidget {
   final Client client;
 

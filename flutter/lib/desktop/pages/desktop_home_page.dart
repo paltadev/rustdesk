@@ -16,6 +16,8 @@ import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/palta/inicio_cliente.dart';
+import 'package:flutter_hbb/palta/inicio_tecnico.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
 import 'package:get/get.dart';
@@ -58,16 +60,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final isIncomingOnly = bind.isIncomingOnly();
+    // Palta PC: pantallas propias. Los paneles originales de abajo quedan sin usar
+    // para que las versiones nuevas de RustDesk se integren sin conflictos.
     return _buildBlock(
-        child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        buildLeftPane(context),
-        if (!isIncomingOnly) const VerticalDivider(width: 1),
-        if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
-      ],
-    ));
+        child: bind.isIncomingOnly()
+            ? InicioCliente(errorDelSistema: systemError)
+            : InicioTecnico(errorDelSistema: systemError));
   }
 
   Widget _buildBlock({required Widget child}) {
