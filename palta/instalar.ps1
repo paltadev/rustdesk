@@ -73,11 +73,14 @@
         Paso 'Instalando (puede tardar un minuto)...'
         # Sin -Wait: Start-Process -Wait espera tambien a los procesos hijos, y el instalador deja el programa abierto
         # (la espera no terminaba nunca). Se espera solo al instalador y despues se controla el resultado abajo.
+        $inicio = Get-Date
         $p = Start-Process $instalador -ArgumentList '--silent-install' -PassThru
         $p.WaitForExit()
 
         $hasta = (Get-Date).AddSeconds(120)
-        while (-not ((Test-Path $EXE) -and (Get-Service $NOMBRE -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running'))) {
+        # Al actualizar, el programa y el servicio viejos ya estaban: el servicio tiene que haber arrancado despues de instalar.
+        while (-not ((Test-Path $EXE) -and (Get-CimInstance Win32_Service -Filter "Name='$NOMBRE'" | Where-Object State -eq 'Running' |
+                ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object StartTime -gt $inicio))) {
             if ((Get-Date) -gt $hasta) { Falla "el programa no termin${o} de instalarse." }
             Start-Sleep -Seconds 2
         }

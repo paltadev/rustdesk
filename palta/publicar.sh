@@ -25,6 +25,9 @@ cp "$TMP/rustdesk-$VER-x86_64.exe" "$TMP/PaltaPC-Remoto.exe"
 TAM=$(stat -c %s "$TMP/PaltaPC-Remoto.exe")
 [ "$TAM" -gt 10000000 ] || { echo "El .exe es demasiado chico ($TAM bytes)" >&2; exit 1; }
 
+# El paquete lleva adentro el nombre del programa: con otro (v1.5.3 y v1.5.3-1 decían rustdesk.exe) no se instala como PaltaPC-Remoto
+LC_ALL=C grep -aqF 'PaltaPC-Remoto.exe' "$TMP/PaltaPC-Remoto.exe" || { echo "El .exe no trae la marca Palta PC: no se publica" >&2; exit 1; }
+
 (cd "$TMP" && sha256sum PaltaPC-Remoto.exe > PaltaPC-Remoto.exe.sha256)
 cp "$AQUI/instalar.ps1" "$TMP/instalar.ps1"
 LC_ALL=C grep -qP '[^\x00-\x7F]' "$TMP/instalar.ps1" && { echo "instalar.ps1 tiene caracteres no ASCII" >&2; exit 1; }
