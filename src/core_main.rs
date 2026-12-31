@@ -105,6 +105,9 @@ pub fn core_main() -> Option<CoreMainAction> {
         }
         i += 1;
     }
+    #[cfg(target_os = "windows")]
+    let servicio_recien_prendido =
+        args.is_empty() && crate::platform::windows::prender_servicio_si_hace_falta();
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     if args.is_empty() {
         #[cfg(target_os = "linux")]
@@ -227,7 +230,13 @@ pub fn core_main() -> Option<CoreMainAction> {
             crate::platform::try_remove_temp_update_files();
             hbb_common::config::PeerConfig::preload_peers();
         }
-        std::thread::spawn(move || crate::start_server(false, no_server));
+        std::thread::spawn(move || {
+            #[cfg(target_os = "windows")]
+            if servicio_recien_prendido {
+                crate::platform::windows::esperar_servidor();
+            }
+            crate::start_server(false, no_server)
+        });
     } else {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         // Root CLI management commands must talk to the user `--server` main IPC.

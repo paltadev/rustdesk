@@ -2800,6 +2800,8 @@ pub fn main_get_common(key: String) -> String {
         return String::new();
     } else if key == "permanent-password-set" {
         return ui_interface::is_permanent_password_set().to_string();
+    } else if let Some(res) = crate::palta::leer(&key) {
+        return res;
     } else if key == "local-permanent-password-set" {
         return ui_interface::is_local_permanent_password_set().to_string();
     } else {
@@ -2995,6 +2997,10 @@ pub fn main_set_common(_key: String, _value: String) {
                 }
             }
         }
+    }
+
+    if crate::palta::escribir(&_key, &_value) {
+        return;
     }
 
     if _key == "remove-downloader" {

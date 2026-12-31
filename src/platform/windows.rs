@@ -91,8 +91,8 @@ use windows::Win32::{
 use windows_service::{
     define_windows_service,
     service::{
-        ServiceAccess, ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState,
-        ServiceStatus, ServiceType,
+        ServiceAccess, ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceStartType,
+        ServiceState, ServiceStatus, ServiceType,
     },
     service_control_handler::{self, ServiceControlHandlerResult},
     service_manager::{ServiceManager, ServiceManagerAccess},
@@ -1811,6 +1811,12 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
         &exe,
         true,
     )?;
+    // Al reinstalar se conserva que el programa no arranque con Windows, si así estaba.
+    let inicio = if arranca_con_windows() == Some(false) {
+        comandos_inicio_manual()
+    } else {
+        "".to_owned()
+    };
     // Remember to check if `update_me` need to be changed if changing the `cmds`.
     // No need to merge the existing dup code, because the code in these two functions are too critical.
     // New code should be written in a common function.
@@ -1842,6 +1848,7 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
 {dels}
 {import_config}
 {after_install}
+{inicio}
 {sleep}
     ",
         display_icon = shortcut_icon_location.as_deref().unwrap_or(exe.as_str()),
@@ -4180,7 +4187,8 @@ pub fn try_remove_temp_update_files() {
             let path = entry.path();
             if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
                 // Match downloaded installers, verified copies, and abandoned handoff scripts.
-                if (file_name.starts_with("rustdesk-")
+                if ((file_name.starts_with("rustdesk-")
+                    || file_name.starts_with(crate::palta::ARCHIVO_ACTUALIZACION))
                     && (file_name.ends_with(".msi") || file_name.ends_with(".exe")))
                     || (file_name.starts_with("rustdesk_install_") && file_name.ends_with(".bat"))
                 {
@@ -4388,6 +4396,96 @@ pub fn is_installed_daemon() -> bool {
             true
         }
     }
+}
+
+/// Si el servicio arranca con Windows. `None` si no está instalado.
+pub fn arranca_con_windows() -> Option<bool> {
+    let service = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+        .and_then(|manager| {
+            manager.open_service(crate::get_app_name(), ServiceAccess::QUERY_CONFIG)
+        })
+        .and_then(|service| service.query_config())
+        .ok()?;
+    Some(service.start_type != ServiceStartType::OnDemand)
+}
+
+/// Comandos (con permiso de administrador) para que el servicio no arranque con Windows.
+/// Se prende al abrir el programa: por eso se le da a los usuarios de la PC permiso para iniciarlo (el RP de IU),
+/// el resto de los permisos son los que Windows pone por defecto a un servicio.
+fn comandos_inicio_manual() -> String {
+    format!(
+        "sc config {app_name} start= demand\r\n\
+         sc sdset {app_name} \"D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)\"\r\n\
+         if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"\r\n",
+        app_name = crate::get_app_name()
+    )
+}
+
+/// Prende o apaga el inicio con Windows. No corta nada de lo que está andando. Pide permiso de administrador.
+pub fn arrancar_con_windows(si: bool) -> ResultType<()> {
+    if !si {
+        return run_cmds(comandos_inicio_manual(), false, "inicio");
+    }
+    let app_name = crate::get_app_name();
+    let (_, path, _, exe) = get_install_info();
+    let icon = get_custom_icon(&path, &exe);
+    let (tray_commands, tray_file) =
+        staged_tray_shortcut_commands(&app_name, &exe, icon.as_deref())?;
+    run_cmds(
+        InstallCommands {
+            script: format!(
+                "{tray_commands}
+copy /Y \"%RUSTDESK_OUTPUT_DIR%\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\\"
+sc config {app_name} start= auto
+"
+            ),
+            files: vec![tray_file],
+        },
+        false,
+        "inicio",
+    )
+}
+
+/// Al abrir el programa sin el inicio con Windows, el servicio está parado: se lo prende.
+/// Devuelve `true` si lo prendió; en ese caso hay que llamar a `esperar_servidor`.
+pub fn prender_servicio_si_hace_falta() -> bool {
+    if is_self_service_running()
+        || arranca_con_windows() != Some(false)
+        || !is_cur_exe_the_installed()
+    {
+        return false;
+    }
+    let result = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+        .and_then(|manager| manager.open_service(crate::get_app_name(), ServiceAccess::START))
+        .and_then(|service| service.start::<&str>(&[]));
+    if let Err(e) = result {
+        log::error!("No se pudo prender el servicio: {e:?}");
+        return false;
+    }
+    for _ in 0..20 {
+        if is_self_service_running() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    true
+}
+
+/// Espera a que el servicio recién prendido atienda: si la ventana se adelanta, levanta su propio servidor
+/// y los dos se pelean por el mismo canal.
+pub fn esperar_servidor() {
+    for _ in 0..40 {
+        if hay_servidor() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    log::warn!("El servicio tardó demasiado en atender");
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn hay_servidor() -> bool {
+    crate::ipc::connect(500, "").await.is_ok()
 }
 
 pub fn is_x64() -> bool {

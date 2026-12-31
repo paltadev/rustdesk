@@ -153,13 +153,17 @@ fn start_auto_update_check() -> Sender<UpdateMsg> {
 }
 
 fn start_auto_update_check_(rx_msg: Receiver<UpdateMsg>) {
+    let started_at = Instant::now();
     std::thread::sleep(INITIAL_CHECK_DELAY);
-    if let Err(e) = check_update(false) {
+    let mut check_interval = DUR_ONE_DAY;
+    let mut last_check_time = Instant::now();
+    if !crate::palta::se_puede_actualizar(started_at) {
+        check_interval = RETRY_INTERVAL;
+    } else if let Err(e) = check_update(false) {
         log::error!("Error checking for updates: {}", e);
+        check_interval = RETRY_INTERVAL;
     }
 
-    let mut last_check_time = Instant::now();
-    let mut check_interval = DUR_ONE_DAY;
     loop {
         let recv_res = rx_msg.recv_timeout(check_interval);
         match &recv_res {
@@ -169,7 +173,7 @@ fn start_auto_update_check_(rx_msg: Receiver<UpdateMsg>) {
                     continue;
                 }
                 // Don't check update if there are alive connections.
-                if !has_no_active_conns() {
+                if !has_no_active_conns() || !crate::palta::se_puede_actualizar(started_at) {
                     check_interval = RETRY_INTERVAL;
                     continue;
                 }
