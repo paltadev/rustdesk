@@ -1,28 +1,22 @@
 // Ventana principal de la versión para el técnico.
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../common.dart';
-import '../common/hbbs/hbbs.dart';
 import '../consts.dart';
 import '../models/peer_model.dart';
 import '../models/platform_model.dart';
 import '../models/state_model.dart';
-import '../models/user_model.dart';
-import '../utils/http_service.dart' as http;
 import 'estado.dart';
 import 'pantallas_cliente.dart';
 import 'pantallas_tecnico.dart';
 import 'tema.dart';
 
-enum _Pagina { libreta, ajustes, detalle, claveFija }
+enum _Pagina { principal, ajustes, detalle, claveFija }
 
-const _sinLibreta =
-    'No se pudo llegar a la libreta. Fijate que WireGuard esté prendido.';
+/// El nombre que ve el cliente (src/palta.rs).
+const _opcionNombre = 'palta-nombre';
 
 class InicioTecnico extends StatefulWidget {
   final String errorDelSistema;
@@ -37,7 +31,7 @@ class _InicioTecnicoState extends State<InicioTecnico>
   static const _eventoEnLinea = 'callback_query_onlines';
 
   final _id = TextEditingController();
-  _Pagina _pagina = _Pagina.libreta;
+  _Pagina _pagina = _Pagina.principal;
   _Pagina _antes = _Pagina.ajustes;
 
   /// Lo último que dijo el servidor de cada ID.
@@ -60,7 +54,7 @@ class _InicioTecnicoState extends State<InicioTecnico>
         }
       });
     });
-    bind.mainLoadRecentPeers();
+    _cargar();
   }
 
   @override
@@ -69,6 +63,11 @@ class _InicioTecnicoState extends State<InicioTecnico>
     windowManager.removeListener(this);
     _id.dispose();
     super.dispose();
+  }
+
+  void _cargar() {
+    bind.mainLoadFavPeers();
+    bind.mainLoadRecentPeers();
   }
 
   // Lo mismo que hacía la pantalla original con la ventana principal.
@@ -82,7 +81,7 @@ class _InicioTecnicoState extends State<InicioTecnico>
       if (_minimizada && isWindows) Get.forceAppUpdate();
       _minimizada = false;
     } else if (eventName == 'focus') {
-      bind.mainLoadRecentPeers();
+      _cargar();
     }
   }
 
@@ -103,18 +102,14 @@ class _InicioTecnicoState extends State<InicioTecnico>
   void cadaSegundo() {
     _segundos++;
     if (_pagina == _Pagina.ajustes) leerInicioConWindows();
-    // Quién está en línea: enseguida si cambió la libreta, y si no cada 10 s.
-    if (_pagina == _Pagina.libreta && !_minimizada) {
-      final ids = gFFI.abModel.currentAbPeers.map((e) => e.id).toSet();
+    // Quién está en línea: enseguida si cambiaron los favoritos, y si no cada 10 s.
+    if (_pagina == _Pagina.principal && !_minimizada) {
+      final ids = gFFI.favoritePeersModel.peers.map((e) => e.id).toSet();
       if (ids.isNotEmpty &&
           (_segundos % 10 == 0 || !_consultados.containsAll(ids))) {
         _consultados = ids;
         bind.queryOnlines(ids: ids.toList());
       }
-    }
-    // WireGuard puede prenderse después que el programa.
-    if (_segundos % 30 == 0 && _estado == EstadoLibreta.sinConexion) {
-      _reintentarLibreta();
     }
   }
 
@@ -127,53 +122,36 @@ class _InicioTecnicoState extends State<InicioTecnico>
     setState(() => _pagina = pagina);
   }
 
-  EstadoLibreta get _estado {
-    final cuenta = gFFI.userModel;
-    final libreta = gFFI.abModel;
-    if (cuenta.userName.isEmpty) return EstadoLibreta.sinSesion;
-    if (cuenta.networkError.isNotEmpty || libreta.abPullError.isNotEmpty) {
-      return EstadoLibreta.sinConexion;
-    }
-    // `current` es una libreta vacía de relleno hasta que llega la verdadera.
-    if (libreta.currentName.isEmpty || libreta.currentAbLoading.value) {
-      return EstadoLibreta.cargando;
-    }
-    return EstadoLibreta.lista;
-  }
-
-  void _reintentarLibreta() => gFFI.userModel.refreshCurrentUser();
-
   String _nombre(Peer p) => p.alias.isNotEmpty ? p.alias : p.hostname;
 
-  Peer? _enLibreta(String id) =>
-      gFFI.abModel.currentAbPeers.firstWhereOrNull((e) => e.id == id);
-
-  List<Equipo> get _libreta => gFFI.abModel.currentAbPeers
+  List<Equipo> get _favoritos => gFFI.favoritePeersModel.peers
       .map((p) => Equipo(
           id: p.id,
           nombre: _nombre(p),
-          etiqueta: p.tags.join(', '),
           enLinea: _enLinea[p.id],
-          enLibreta: true))
-      .toList();
+          favorito: true))
+      .toList()
+    ..sort((a, b) => a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase()));
 
-  List<Equipo> get _recientes => gFFI.recentPeersModel.peers.map((p) {
-        final guardada = _enLibreta(p.id);
-        return Equipo(
-            id: p.id,
-            nombre: _nombre(guardada ?? p),
-            etiqueta: guardada?.tags.join(', ') ?? '',
-            enLibreta: guardada != null);
-      }).toList();
+  List<Equipo> get _recientes {
+    final favoritos = gFFI.favoritePeersModel.peers.map((p) => p.id).toSet();
+    return gFFI.recentPeersModel.peers
+        .map((p) => Equipo(
+            id: p.id, nombre: _nombre(p), favorito: favoritos.contains(p.id)))
+        .toList();
+  }
 
   Future<void> _conectar(String id, {bool archivos = false}) async {
     String? clave;
-    // Sin contraseña guardada (en esta PC o en la libreta), se pide antes.
-    if (!await bind.mainPeerHasPassword(id: id) &&
-        (_enLibreta(id)?.hash ?? '').isEmpty) {
+    // Sin contraseña guardada, se pide antes.
+    if (!await bind.mainPeerHasPassword(id: id)) {
       if (!mounted) return;
-      clave = await mostrarCuadro<String>(context, (_) => CuadroClave(id));
-      if (clave == null) return;
+      final elegida =
+          await mostrarCuadro<ClaveElegida>(context, (_) => CuadroClave(id));
+      if (elegida == null) return;
+      clave = elegida.clave;
+      await bind.mainSetCommon(
+          key: 'palta-recordar', value: elegida.recordar ? id : '');
     }
     if (!mounted) return;
     connect(context, id,
@@ -181,105 +159,28 @@ class _InicioTecnicoState extends State<InicioTecnico>
         password: clave == null || clave.isEmpty ? null : clave);
   }
 
-  Future<void> _entrar() =>
-      mostrarCuadro(context, (_) => CuadroEntrar(alEntrar: _iniciarSesion));
-
-  Future<String?> _iniciarSesion(String usuario, String clave) async {
-    try {
-      final respuesta = await gFFI.userModel.login(LoginRequest(
-          username: usuario,
-          password: clave,
-          id: await bind.mainGetMyId(),
-          uuid: await bind.mainGetUuid(),
-          autoLogin: true,
-          type: HttpType.kAuthReqTypeAccount));
-      final pase = respuesta.access_token;
-      if (respuesta.type != HttpType.kAuthResTypeToken || pase == null) {
-        return 'La libreta contestó algo que el programa no entiende.';
-      }
-      await bind.mainSetLocalOption(key: 'access_token', value: pase);
-      unawaited(UserModel.updateOtherModels());
-      return null;
-    } on RequestException catch (e) {
-      return e.cause.isEmpty ? 'La libreta contestó con un error.' : e.cause;
-    } catch (_) {
-      return _sinLibreta;
-    }
-  }
-
-  /// Las acciones sobre la libreta necesitan haber entrado.
-  bool _conSesion() {
-    if (gFFI.userModel.isLogin) return true;
-    _entrar();
-    return false;
-  }
-
-  Future<void> _editar([Equipo? equipo]) async {
-    if (!_conSesion()) return;
-    await mostrarCuadro(context,
-        (_) => CuadroEquipo(equipo: equipo, alGuardar: _guardarEquipo));
-  }
-
-  Future<String?> _guardarEquipo(Equipo e) async {
-    final libreta = gFFI.abModel;
-    final etiquetas = e.etiqueta
-        .split(',')
-        .map((t) => t.trim())
-        .where((t) => t.isNotEmpty)
-        .toSet()
-        .toList();
-    if (!e.enLibreta && libreta.idContainByCurrent(e.id)) {
-      return 'Esa PC ya está en la libreta.';
-    }
-    if (etiquetas.isNotEmpty && !await libreta.addTags([...etiquetas])) {
-      return _sinLibreta;
-    }
-    if (e.enLibreta) {
-      final listo = await libreta.changeAlias(id: e.id, alias: e.nombre) &&
-          await libreta.changeTagForPeers([e.id], etiquetas);
-      if (!listo) return _sinLibreta;
-    } else {
-      // De una reciente se guarda también la contraseña recordada y el nombre del equipo.
-      final conocida = (await _recientesCompletas())[e.id];
-      final error = await libreta.addPeersTo([
-        {
-          ...?conocida?.toCustomJson(includingHash: true),
-          'id': e.id,
-          'alias': e.nombre,
-          'tags': etiquetas,
-        }
-      ], libreta.currentName.value);
-      if (error != null) return _sinLibreta;
-    }
-    if (await bind.mainPeerExists(id: e.id)) {
+  Future<String?> _agregar(Equipo e) async {
+    final favoritos = await bind.mainGetFav();
+    if (favoritos.contains(e.id)) return 'Esa PC ya está en favoritos.';
+    await bind.mainSetCommon(key: 'palta-agregar', value: e.id);
+    if (e.nombre.isNotEmpty) {
       await bind.mainSetPeerAlias(id: e.id, alias: e.nombre);
-      bind.mainLoadRecentPeers();
     }
+    await bind.mainStoreFav(favs: [...favoritos, e.id]);
+    _cargar();
     return null;
   }
 
-  Future<Map<String, Peer>> _recientesCompletas() async {
-    final texto = await bind.mainLoadRecentPeersForAb(filter: '[]');
-    if (texto.isEmpty) return {};
-    return {
-      for (final p in jsonDecode(texto) as List)
-        p['id'] as String: Peer.fromJson(p as Map<String, dynamic>)
-    };
+  Future<String?> _cambiarNombre(Equipo e) async {
+    await bind.mainSetPeerAlias(id: e.id, alias: e.nombre);
+    _cargar();
+    return null;
   }
 
-  Future<void> _guardarTodas() async {
-    if (!_conSesion()) return;
-    final libreta = gFFI.abModel;
-    final faltan = (await _recientesCompletas())
-        .values
-        .where((p) => !libreta.idContainByCurrent(p.id))
-        .map((p) => p.toCustomJson(includingHash: true))
-        .toList();
-    if (faltan.isEmpty) return;
-    final error = await libreta.addPeersTo(faltan, libreta.currentName.value);
-    showToast(error == null
-        ? 'Listo: ${faltan.length == 1 ? 'se guardó una PC' : 'se guardaron ${faltan.length} PC'} en la libreta.'
-        : _sinLibreta);
+  Future<void> _cambiarFavorito(Equipo e) async {
+    final favoritos = (await bind.mainGetFav()).where((id) => id != e.id);
+    await bind.mainStoreFav(favs: [...favoritos, if (!e.favorito) e.id]);
+    _cargar();
   }
 
   Future<void> _accion(Equipo e, AccionEquipo accion) async {
@@ -288,34 +189,17 @@ class _InicioTecnicoState extends State<InicioTecnico>
         await _conectar(e.id);
       case AccionEquipo.archivos:
         await _conectar(e.id, archivos: true);
-      case AccionEquipo.editar:
-        await _editar(e);
-      case AccionEquipo.sacar:
-        if (!_conSesion()) return;
-        final si = await mostrarCuadro<bool>(context, (_) => CuadroSacar(e));
-        if (si == true && !await gFFI.abModel.deletePeers([e.id])) {
-          showToast(_sinLibreta);
-        }
+      case AccionEquipo.nombre:
+        await mostrarCuadro(
+            context, (_) => CuadroEquipo(equipo: e, alGuardar: _cambiarNombre));
+      case AccionEquipo.favorito:
+        await _cambiarFavorito(e);
     }
   }
 
   Future<String?> _guardarNombre(String nombre) async {
-    if (!gFFI.userModel.isLogin) {
-      return 'Primero entrá a tu libreta: el nombre se guarda ahí.';
-    }
-    try {
-      final api = await bind.mainGetApiServer();
-      final respuesta = await http.post(Uri.parse('$api/api/nombre'),
-          headers: {...getHttpHeaders(), 'Content-Type': 'application/json'},
-          body: jsonEncode({'display_name': nombre}));
-      if (respuesta.statusCode != 200) {
-        return 'No se pudo guardar. Usá hasta 40 letras, sin símbolos raros.';
-      }
-      gFFI.userModel.refreshCurrentUser();
-      return null;
-    } catch (_) {
-      return _sinLibreta;
-    }
+    await bind.mainSetLocalOption(key: _opcionNombre, value: nombre);
+    return null;
   }
 
   void _verDatosDeEstaPC() => mostrarCuadro(
@@ -327,49 +211,36 @@ class _InicioTecnicoState extends State<InicioTecnico>
 
   @override
   Widget build(BuildContext context) => switch (_pagina) {
-        _Pagina.libreta => AnimatedBuilder(
+        _Pagina.principal => AnimatedBuilder(
             animation: Listenable.merge(
-                [gFFI.abModel.peersModel, gFFI.recentPeersModel]),
+                [gFFI.favoritePeersModel, gFFI.recentPeersModel]),
             builder: (_, __) => Obx(() {
                   stateGlobal.updateUrl.value;
                   return PantallaTecnico(
                       id: _id,
-                      libreta: _libreta,
+                      favoritos: _favoritos,
                       recientes: _recientes,
-                      estado: _estado,
                       aviso: aviso(widget.errorDelSistema),
                       alConectar: _conectar,
                       alPasarArchivos: (id) => _conectar(id, archivos: true),
-                      alGuardar: _editar,
-                      alGuardarTodas: _guardarTodas,
-                      alAgregar: _editar,
+                      alAgregar: () => mostrarCuadro(
+                          context, (_) => CuadroEquipo(alGuardar: _agregar)),
                       alAccion: _accion,
-                      alEntrar: _entrar,
-                      alReintentar: _reintentarLibreta,
                       alVerDatos: _verDatosDeEstaPC,
                       alVerAjustes: () => _ir(_Pagina.ajustes));
                 })),
-        _Pagina.ajustes => Obx(() {
-            final cuenta = gFFI.userModel;
-            return PantallaAjustesTecnico(
-                // Al entrar o salir de la cuenta cambia el nombre guardado.
-                key: ValueKey(cuenta.userName.value),
-                nombre: cuenta.displayNameOrUserName,
-                alGuardarNombre: _guardarNombre,
-                cuenta: cuenta.userName.isEmpty ? null : cuenta.userName.value,
-                inicioConWindows: inicioConWindows,
-                claveFija: claveFija,
-                version: versionPalta,
-                alVolver: () => _ir(_Pagina.libreta),
-                alCuenta: cuenta.userName.isEmpty
-                    ? _entrar
-                    : () => gFFI.userModel.logOut(),
-                alCambiarInicio: cambiarInicioConWindows,
-                alVerClaveFija: () => _ir(_Pagina.claveFija),
-                alVerAvanzadas: verAvanzadas);
-          }),
+        _Pagina.ajustes => PantallaAjustesTecnico(
+            nombre: bind.mainGetLocalOption(key: _opcionNombre),
+            alGuardarNombre: _guardarNombre,
+            inicioConWindows: inicioConWindows,
+            claveFija: claveFija,
+            version: versionPalta,
+            alVolver: () => _ir(_Pagina.principal),
+            alCambiarInicio: cambiarInicioConWindows,
+            alVerClaveFija: () => _ir(_Pagina.claveFija),
+            alVerAvanzadas: verAvanzadas),
         _Pagina.detalle => PantallaDetalleClave(
-            alVolver: () => _ir(_Pagina.libreta),
+            alVolver: () => _ir(_Pagina.principal),
             alConfigurarFija: () => _ir(_Pagina.claveFija)),
         _Pagina.claveFija => PantallaClaveFija(
             configurada: claveFija,

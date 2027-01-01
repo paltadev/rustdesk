@@ -1,74 +1,61 @@
-// Pantallas de la versión para el técnico: conectarse a otras PC y la libreta.
+// Pantallas de la versión para el técnico: conectarse a otras PC, favoritos y recientes.
 import 'package:flutter/material.dart';
 
 import 'pantallas_cliente.dart';
 import 'tema.dart';
 
-/// Una PC de la libreta o de las recientes, lista para mostrar.
+/// Una PC de los favoritos o de las recientes, lista para mostrar.
 class Equipo {
   final String id;
   final String nombre;
-  final String etiqueta;
 
   /// `null` si todavía no se sabe.
   final bool? enLinea;
-  final bool enLibreta;
+  final bool favorito;
   const Equipo(
       {required this.id,
       this.nombre = '',
-      this.etiqueta = '',
       this.enLinea,
-      this.enLibreta = false});
+      this.favorito = false});
 
   bool coincide(String busqueda) {
     final b = busqueda.toLowerCase().trim();
-    return '$nombre $etiqueta'.toLowerCase().contains(b) ||
+    return nombre.toLowerCase().contains(b) ||
         (b.replaceAll(' ', '').isNotEmpty &&
             id.contains(b.replaceAll(' ', '')));
   }
 }
 
-enum Lista { libreta, recientes }
+enum Lista { favoritos, recientes }
 
-/// Cómo está la libreta, para decirlo cuando no hay nada que mostrar.
-enum EstadoLibreta { lista, cargando, sinSesion, sinConexion }
-
-enum AccionEquipo { conectar, archivos, editar, sacar }
+enum AccionEquipo { conectar, archivos, nombre, favorito }
 
 class PantallaTecnico extends StatefulWidget {
   final TextEditingController id;
-  final List<Equipo> libreta;
+  final List<Equipo> favoritos;
   final List<Equipo> recientes;
-  final EstadoLibreta estado;
   final void Function(String id) alConectar;
   final void Function(String id) alPasarArchivos;
-  final void Function(Equipo) alGuardar;
-  final VoidCallback alGuardarTodas;
   final VoidCallback alAgregar;
   final void Function(Equipo, AccionEquipo) alAccion;
-  final VoidCallback alEntrar;
-  final VoidCallback alReintentar;
   final VoidCallback alVerDatos;
   final VoidCallback alVerAjustes;
-  final Lista listaInicial;
+
+  /// Si falta, empieza en los favoritos, o en las recientes cuando no hay ninguno.
+  final Lista? listaInicial;
   final Widget? aviso;
   const PantallaTecnico(
       {super.key,
       required this.id,
-      required this.libreta,
+      required this.favoritos,
       required this.recientes,
-      required this.estado,
       required this.alConectar,
       required this.alPasarArchivos,
-      required this.alGuardar,
-      required this.alGuardarTodas,
       required this.alAgregar,
       required this.alAccion,
-      required this.alEntrar,
-      required this.alReintentar,
       required this.alVerDatos,
       required this.alVerAjustes,
-      this.listaInicial = Lista.libreta,
+      this.listaInicial,
       this.aviso});
 
   @override
@@ -76,7 +63,10 @@ class PantallaTecnico extends StatefulWidget {
 }
 
 class _PantallaTecnicoState extends State<PantallaTecnico> {
-  late var _lista = widget.listaInicial;
+  late Lista? _elegida = widget.listaInicial;
+  Lista get _lista =>
+      _elegida ??
+      (widget.favoritos.isEmpty ? Lista.recientes : Lista.favoritos);
   final _busqueda = TextEditingController();
   bool _buscando = false;
 
@@ -96,7 +86,7 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
     return Semantics(
         selected: elegida,
         child: Tocable(
-            alTocar: () => setState(() => _lista = lista),
+            alTocar: () => setState(() => _elegida = lista),
             radio: 10,
             fondo: elegida ? Palta.verdeClaro : Colors.transparent,
             child: Container(
@@ -129,17 +119,8 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
       if (_lista == Lista.recientes) {
         return _vacio('Acá van a aparecer las PC a las que te conectes.');
       }
-      return switch (widget.estado) {
-        EstadoLibreta.sinSesion => _vacio(
-            'Entrá a tu libreta para ver tus PC.', 'Entrar', widget.alEntrar),
-        EstadoLibreta.cargando => _vacio('Cargando la libreta.'),
-        EstadoLibreta.sinConexion => _vacio(
-            'No se pudo abrir la libreta. Fijate que WireGuard esté prendido.',
-            'Probar de nuevo',
-            widget.alReintentar),
-        EstadoLibreta.lista => _vacio('Todavía no hay ninguna PC guardada.',
-            'Agregar PC', widget.alAgregar),
-      };
+      return _vacio(
+          'Todavía no hay ningún favorito.', 'Agregar PC', widget.alAgregar);
     }
     return GridView.builder(
         padding: const EdgeInsets.only(bottom: 16),
@@ -152,13 +133,17 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
         itemBuilder: (_, i) => _TarjetaEquipo(equipos[i],
             reciente: _lista == Lista.recientes,
             alConectar: () => widget.alConectar(equipos[i].id),
-            alGuardar: () => widget.alGuardar(equipos[i]),
-            alAccion: (accion) => widget.alAccion(equipos[i], accion)));
+            alAccion: (accion) {
+              // Con el primer favorito no se cambia de lista sola.
+              _elegida = _lista;
+              widget.alAccion(equipos[i], accion);
+            }));
   }
 
   @override
   Widget build(BuildContext context) {
-    final todos = _lista == Lista.libreta ? widget.libreta : widget.recientes;
+    final todos =
+        _lista == Lista.favoritos ? widget.favoritos : widget.recientes;
     final equipos = _buscando
         ? todos.where((e) => e.coincide(_busqueda.text)).toList()
         : todos;
@@ -201,7 +186,7 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
                         ]),
                         const SizedBox(height: 16),
                         Row(children: [
-                          _solapa('Libreta', Lista.libreta),
+                          _solapa('Favoritos', Lista.favoritos),
                           const SizedBox(width: 4),
                           _solapa('Recientes', Lista.recientes),
                           const SizedBox(width: 12),
@@ -209,7 +194,7 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
                               child: _buscando
                                   ? Campo(
                                       control: _busqueda,
-                                      ejemplo: 'Nombre, etiqueta o ID',
+                                      ejemplo: 'Nombre o ID',
                                       alto: 40,
                                       tamano: 14,
                                       foco: true,
@@ -230,12 +215,9 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
                                           ? const Icon(Icons.close,
                                               size: 20, color: Palta.tinta)
                                           : const Icono(Trazo.buscar)))),
-                          if (_lista == Lista.libreta)
+                          if (_lista == Lista.favoritos)
                             Enlace('Agregar PC',
-                                icono: Trazo.mas, alTocar: widget.alAgregar)
-                          else if (widget.recientes.any((e) => !e.enLibreta))
-                            Enlace('Guardar todas en la libreta',
-                                alTocar: widget.alGuardarTodas),
+                                icono: Trazo.mas, alTocar: widget.alAgregar),
                         ]),
                         const SizedBox(height: 16),
                         Expanded(child: _contenido(equipos)),
@@ -245,25 +227,7 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
               constraints: const BoxConstraints(minHeight: 52),
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 4),
               child: Row(children: [
-                if (widget.estado != EstadoLibreta.sinSesion) ...[
-                  const Icono(Trazo.nube, tamano: 18, color: Palta.secundario),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                    child: switch (widget.estado) {
-                  EstadoLibreta.sinSesion => Align(
-                      alignment: Alignment.centerLeft,
-                      child: Enlace('Entrar a tu libreta',
-                          icono: Trazo.nube, alTocar: widget.alEntrar)),
-                  EstadoLibreta.sinConexion => Align(
-                      alignment: Alignment.centerLeft,
-                      child: Enlace('Libreta sin conexión. Probar de nuevo',
-                          tamano: 13, alTocar: widget.alReintentar)),
-                  _ => Text('Libreta guardada en tu servidor',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Palta.texto(13, color: Palta.secundario)),
-                }),
+                const Spacer(),
                 Enlace('Datos de esta PC',
                     icono: Trazo.equipo, alTocar: widget.alVerDatos),
                 const SizedBox(width: 8),
@@ -278,12 +242,10 @@ class _TarjetaEquipo extends StatelessWidget {
   final Equipo equipo;
   final bool reciente;
   final VoidCallback alConectar;
-  final VoidCallback alGuardar;
   final void Function(AccionEquipo) alAccion;
   const _TarjetaEquipo(this.equipo,
       {required this.reciente,
       required this.alConectar,
-      required this.alGuardar,
       required this.alAccion});
 
   Future<void> _menu(BuildContext context, TapDownDetails toque) async {
@@ -299,10 +261,9 @@ class _TarjetaEquipo extends StatelessWidget {
         items: [
           item(AccionEquipo.conectar, 'Conectar'),
           item(AccionEquipo.archivos, 'Pasar archivos'),
-          if (equipo.enLibreta) ...[
-            item(AccionEquipo.editar, 'Cambiar nombre o etiqueta'),
-            item(AccionEquipo.sacar, 'Sacar de la libreta'),
-          ],
+          item(AccionEquipo.nombre, 'Cambiar nombre'),
+          item(AccionEquipo.favorito,
+              equipo.favorito ? 'Sacar de favoritos' : 'Agregar a favoritos'),
         ]);
     if (accion != null) alAccion(accion);
   }
@@ -312,7 +273,7 @@ class _TarjetaEquipo extends StatelessWidget {
     final enLinea = equipo.enLinea ?? false;
     final conNombre = equipo.nombre.isNotEmpty;
     final id = idAgrupado(equipo.id);
-    // En la libreta manda el nombre; en las recientes, el ID.
+    // En los favoritos manda el nombre; en las recientes, el ID.
     final arriba = !reciente && conNombre ? equipo.nombre : id;
     final abajo = reciente ? equipo.nombre : (conNombre ? id : '');
     final tenue = Palta.texto(12, color: Palta.secundario);
@@ -348,11 +309,13 @@ class _TarjetaEquipo extends StatelessWidget {
                               color: Palta.secundario, cifras: Palta.numeros)),
                   ])),
               const SizedBox(width: 8),
-              if (reciente && equipo.enLibreta)
-                Text('En la libreta', style: tenue)
+              if (reciente && equipo.favorito)
+                Text('En favoritos', style: tenue)
               else if (reciente)
-                Enlace('Guardar',
-                    icono: Trazo.mas, tamano: 13, alTocar: alGuardar)
+                Enlace('Favorito',
+                    icono: Trazo.mas,
+                    tamano: 13,
+                    alTocar: () => alAccion(AccionEquipo.favorito))
               else if (equipo.enLinea != null)
                 Text(enLinea ? 'En línea' : 'Apagada',
                     style: enLinea ? Palta.texto(12) : tenue),
@@ -360,68 +323,7 @@ class _TarjetaEquipo extends StatelessWidget {
   }
 }
 
-/// «Entrar a tu libreta». `alEntrar` devuelve el error, o `null` si entró.
-class CuadroEntrar extends StatefulWidget {
-  final Future<String?> Function(String usuario, String clave) alEntrar;
-  const CuadroEntrar({super.key, required this.alEntrar});
-
-  @override
-  State<CuadroEntrar> createState() => _CuadroEntrarState();
-}
-
-class _CuadroEntrarState extends State<CuadroEntrar> {
-  final _usuario = TextEditingController();
-  final _clave = TextEditingController();
-  String? _error;
-  bool _esperando = false;
-
-  @override
-  void dispose() {
-    _usuario.dispose();
-    _clave.dispose();
-    super.dispose();
-  }
-
-  Future<void> _entrar() async {
-    if (_usuario.text.trim().isEmpty || _clave.text.isEmpty) {
-      setState(() => _error = 'Completá el usuario y la contraseña.');
-      return;
-    }
-    setState(() {
-      _esperando = true;
-      _error = null;
-    });
-    final error = await widget.alEntrar(_usuario.text.trim(), _clave.text);
-    if (!mounted) return;
-    if (error == null) {
-      Navigator.pop(context);
-    } else {
-      setState(() {
-        _error = error;
-        _esperando = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Cuadro(
-          titulo: 'Entrar a tu libreta',
-          izquierda: Boton('Ahora no', alTocar: () => Navigator.pop(context)),
-          derecha: Boton('Entrar',
-              principal: true, alTocar: _esperando ? null : _entrar),
-          children: [
-            Text('Una sola vez en cada equipo tuyo.', style: Palta.parrafo),
-            Campo(etiqueta: 'Usuario', control: _usuario, foco: true),
-            Campo(
-                etiqueta: 'Contraseña',
-                control: _clave,
-                oculto: true,
-                error: _error,
-                alEnviar: _esperando ? null : _entrar),
-          ]);
-}
-
-/// Agregar una PC a la libreta, o cambiarle el nombre y la etiqueta.
+/// Agregar una PC a los favoritos o, si se pasa [equipo], cambiarle el nombre.
 class CuadroEquipo extends StatefulWidget {
   final Equipo? equipo;
   final Future<String?> Function(Equipo) alGuardar;
@@ -435,8 +337,7 @@ class _CuadroEquipoState extends State<CuadroEquipo> {
   late final _nombre = TextEditingController(text: widget.equipo?.nombre);
   late final _id =
       TextEditingController(text: idAgrupado(widget.equipo?.id ?? ''));
-  late final _etiqueta = TextEditingController(text: widget.equipo?.etiqueta);
-  late final _editando = widget.equipo?.enLibreta ?? false;
+  late final _editando = widget.equipo != null;
   String? _error;
   bool _esperando = false;
 
@@ -444,7 +345,6 @@ class _CuadroEquipoState extends State<CuadroEquipo> {
   void dispose() {
     _nombre.dispose();
     _id.dispose();
-    _etiqueta.dispose();
     super.dispose();
   }
 
@@ -458,8 +358,7 @@ class _CuadroEquipoState extends State<CuadroEquipo> {
     final error = await widget.alGuardar(Equipo(
         id: id,
         nombre: _nombre.text.trim(),
-        etiqueta: _etiqueta.text.trim(),
-        enLibreta: _editando));
+        favorito: widget.equipo?.favorito ?? true));
     if (!mounted) return;
     if (error == null) {
       Navigator.pop(context);
@@ -473,9 +372,7 @@ class _CuadroEquipoState extends State<CuadroEquipo> {
 
   @override
   Widget build(BuildContext context) => Cuadro(
-          titulo: _editando
-              ? 'Cambiar nombre o etiqueta'
-              : 'Agregar PC a la libreta',
+          titulo: _editando ? 'Cambiar nombre' : 'Agregar PC a favoritos',
           izquierda: Boton('Cancelar', alTocar: () => Navigator.pop(context)),
           derecha: Boton('Guardar',
               principal: true, alTocar: _esperando ? null : _guardar),
@@ -484,38 +381,23 @@ class _CuadroEquipoState extends State<CuadroEquipo> {
                 etiqueta: 'Nombre',
                 ejemplo: 'Por ejemplo, Notebook de Ana',
                 control: _nombre,
-                foco: true),
+                foco: true,
+                error: _editando ? _error : null,
+                alEnviar: _editando && !_esperando ? _guardar : null),
             if (!_editando)
               Campo(
-                  etiqueta: 'ID', ejemplo: 'ID de la otra compu', control: _id),
-            Campo(
-                etiqueta: 'Etiqueta (opcional)',
-                ejemplo: 'Por ejemplo, Comercio',
-                control: _etiqueta,
-                error: _error,
-                alEnviar: _esperando ? null : _guardar),
+                  etiqueta: 'ID',
+                  ejemplo: 'ID de la otra compu',
+                  control: _id,
+                  error: _error,
+                  alEnviar: _esperando ? null : _guardar),
           ]);
 }
 
-/// Confirma antes de sacar una PC de la libreta.
-class CuadroSacar extends StatelessWidget {
-  final Equipo equipo;
-  const CuadroSacar(this.equipo, {super.key});
+/// Lo que se eligió en [CuadroClave].
+typedef ClaveElegida = ({String clave, bool recordar});
 
-  @override
-  Widget build(BuildContext context) => Cuadro(
-          titulo: 'Sacar de la libreta',
-          izquierda: Boton('Cancelar', alTocar: () => Navigator.pop(context)),
-          derecha: Boton('Sacar',
-              principal: true, alTocar: () => Navigator.pop(context, true)),
-          children: [
-            Text(
-                '${equipo.nombre.isEmpty ? idAgrupado(equipo.id) : equipo.nombre} deja de aparecer en la libreta, junto con la contraseña que tenga guardada ahí.',
-                style: Palta.parrafo),
-          ]);
-}
-
-/// Pide la contraseña antes de conectarse. Devuelve lo escrito, o `null` si se canceló.
+/// Pide la contraseña antes de conectarse. Devuelve `null` si se canceló.
 class CuadroClave extends StatefulWidget {
   final String id;
   const CuadroClave(this.id, {super.key});
@@ -526,6 +408,7 @@ class CuadroClave extends StatefulWidget {
 
 class _CuadroClaveState extends State<CuadroClave> {
   final _clave = TextEditingController();
+  bool _recordar = false;
 
   @override
   void dispose() {
@@ -537,7 +420,8 @@ class _CuadroClaveState extends State<CuadroClave> {
     var clave = _clave.text.trim();
     // La de un solo uso se dicta o se copia con espacios: «482 915».
     if (RegExp(r'^[0-9 ]+$').hasMatch(clave)) clave = clave.replaceAll(' ', '');
-    Navigator.pop(context, clave);
+    Navigator.pop<ClaveElegida>(
+        context, (clave: clave, recordar: _recordar && clave.isNotEmpty));
   }
 
   @override
@@ -554,6 +438,11 @@ class _CuadroClaveState extends State<CuadroClave> {
                 alEnviar: _conectar),
             Text('Si la dejás vacía, el cliente ve un pedido para aceptar.',
                 style: Palta.parrafo),
+            Fila('Recordar la contraseña',
+                detalle: 'Solo sirve con la contraseña fija.',
+                derecha: Interruptor(_recordar),
+                encendido: _recordar,
+                alTocar: () => setState(() => _recordar = !_recordar)),
           ]);
 }
 
@@ -590,13 +479,10 @@ class PantallaAjustesTecnico extends StatefulWidget {
   /// Guarda el nombre que ve el cliente. Devuelve el error, o `null` si pudo.
   final Future<String?> Function(String) alGuardarNombre;
 
-  /// `null` si no entró a la libreta.
-  final String? cuenta;
   final bool? inicioConWindows;
   final bool claveFija;
   final String version;
   final VoidCallback alVolver;
-  final VoidCallback alCuenta;
   final VoidCallback alCambiarInicio;
   final VoidCallback alVerClaveFija;
   final VoidCallback alVerAvanzadas;
@@ -604,12 +490,10 @@ class PantallaAjustesTecnico extends StatefulWidget {
       {super.key,
       required this.nombre,
       required this.alGuardarNombre,
-      required this.cuenta,
       required this.inicioConWindows,
       required this.claveFija,
       required this.version,
       required this.alVolver,
-      required this.alCuenta,
       required this.alCambiarInicio,
       required this.alVerClaveFija,
       required this.alVerAvanzadas});
@@ -643,7 +527,7 @@ class _PantallaAjustesTecnicoState extends State<PantallaAjustesTecnico> {
   Widget build(BuildContext context) {
     final vista = _nombre.text.trim();
     return Pagina(
-        volverA: 'Libreta',
+        volverA: 'Volver',
         alVolver: widget.alVolver,
         titulo: 'Ajustes',
         separacion: 0,
@@ -689,11 +573,6 @@ class _PantallaAjustesTecnicoState extends State<PantallaAjustesTecnico> {
                     ])),
               ])),
           const SizedBox(height: 10),
-          Fila('Cuenta de la libreta',
-              detalle: widget.cuenta ?? 'Sin entrar',
-              derecha: Enlace(
-                  widget.cuenta == null ? 'Entrar' : 'Cerrar sesión',
-                  alTocar: widget.alCuenta)),
           if (widget.inicioConWindows != null)
             FilaInicioWindows(
                 encendido: widget.inicioConWindows!,

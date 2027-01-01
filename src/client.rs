@@ -2961,7 +2961,7 @@ impl LoginConfigHandler {
             log::warn!("Failed to initialize login method: {}", login_method);
         }
         let config = self.load_config();
-        self.remember = !config.password.is_empty();
+        self.remember = !config.password.is_empty() || crate::palta::recordar_clave(&self.id);
         self.config = config;
 
         let conn_token = conn_token
@@ -3807,6 +3807,9 @@ impl LoginConfigHandler {
         }
         avatar = resolve_avatar_url(avatar);
         let mut display_name = get_builtin_option(keys::OPTION_DISPLAY_NAME);
+        if display_name.is_empty() {
+            display_name = LocalConfig::get_option(crate::palta::OPCION_NOMBRE);
+        }
         if display_name.is_empty() {
             display_name =
                 serde_json::from_str::<serde_json::Value>(&LocalConfig::get_option("user_info"))

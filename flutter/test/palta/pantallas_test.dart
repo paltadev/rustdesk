@@ -25,43 +25,36 @@ const equipos = [
       id: '101200301',
       nombre: 'Notebook mostrador',
       enLinea: true,
-      enLibreta: true),
+      favorito: true),
   Equipo(
       id: '101200302',
       nombre: 'PC de escritorio',
-      etiqueta: 'Comercio',
       enLinea: true,
-      enLibreta: true),
+      favorito: true),
   Equipo(
-      id: '101200303', nombre: 'Notebook HP', enLinea: false, enLibreta: true),
-  Equipo(id: '101200304', enLinea: false, enLibreta: true),
+      id: '101200303', nombre: 'Notebook HP', enLinea: false, favorito: true),
+  Equipo(id: '101200304', enLinea: false, favorito: true),
 ];
 const recientes = [
-  Equipo(id: '101200301', nombre: 'Notebook mostrador', enLibreta: true),
+  Equipo(id: '101200301', nombre: 'Notebook mostrador', favorito: true),
   Equipo(id: '101200311', nombre: 'DESKTOP-EJEMPLO1'),
   Equipo(id: '101200312'),
 ];
 
 Widget tecnico(
-        {Lista lista = Lista.libreta,
-        List<Equipo> libreta = equipos,
-        EstadoLibreta estado = EstadoLibreta.lista,
+        {Lista? lista,
+        List<Equipo> favoritos = equipos,
         TextEditingController? id,
         void Function(String)? alConectar}) =>
     PantallaTecnico(
         id: id ?? TextEditingController(),
-        libreta: libreta,
+        favoritos: favoritos,
         recientes: recientes,
-        estado: estado,
         listaInicial: lista,
         alConectar: alConectar ?? (_) {},
         alPasarArchivos: (_) {},
-        alGuardar: (_) {},
-        alGuardarTodas: nada,
         alAgregar: nada,
         alAccion: (_, __) {},
-        alEntrar: nada,
-        alReintentar: nada,
         alVerDatos: nada,
         alVerAjustes: nada);
 
@@ -130,7 +123,7 @@ void main() {
       const PantallaAjustes(
           inicioConWindows: true,
           claveFija: false,
-          version: '1.5.50',
+          version: '1.5.51',
           alVolver: nada,
           alCambiarInicio: nada,
           alVerClaveFija: nada,
@@ -185,21 +178,19 @@ void main() {
           alChat: nada,
           alCortar: nada)
     ),
-    't1_entrar': (grande, true, CuadroEntrar(alEntrar: (_, __) async => null)),
-    't2_libreta': (grande, false, tecnico()),
-    't2b_sin_sesion': (
+    't2_favoritos': (grande, false, tecnico()),
+    't2b_sin_favoritos': (
       grande,
       false,
-      tecnico(libreta: const [], estado: EstadoLibreta.sinSesion)
+      tecnico(favoritos: const [], lista: Lista.favoritos)
     ),
-    't2c_sin_conexion': (
-      grande,
-      false,
-      tecnico(estado: EstadoLibreta.sinConexion)
-    ),
-    't4b_sacar': (grande, true, CuadroSacar(equipos[0])),
     't3_recientes': (grande, false, tecnico(lista: Lista.recientes)),
     't4_agregar': (grande, true, const CuadroEquipo(alGuardar: bien)),
+    't4b_nombre': (
+      grande,
+      true,
+      CuadroEquipo(equipo: equipos[0], alGuardar: bien)
+    ),
     't5_clave': (grande, true, const CuadroClave('101200301')),
     't6_esta_pc': (grande, true, CuadroEstaPC(datos: datos())),
     't7_ajustes': (
@@ -208,12 +199,10 @@ void main() {
       const PantallaAjustesTecnico(
           nombre: 'Pedro - Palta PC',
           alGuardarNombre: bien,
-          cuenta: 'pedro',
           inicioConWindows: null,
           claveFija: false,
-          version: '1.5.50',
+          version: '1.5.51',
           alVolver: nada,
-          alCuenta: nada,
           alCambiarInicio: nada,
           alVerClaveFija: nada,
           alVerAvanzadas: nada)
@@ -289,21 +278,31 @@ void main() {
   });
 
   testWidgets('la contraseña dictada con espacio se manda sin él', (t) async {
-    String? clave;
+    ClaveElegida? elegida;
     await mostrar(
         t,
         grande,
         Builder(
             builder: (context) => TextButton(
-                onPressed: () async => clave = await mostrarCuadro<String>(
-                    context, (_) => const CuadroClave('101200301')),
+                onPressed: () async => elegida =
+                    await mostrarCuadro<ClaveElegida>(
+                        context, (_) => const CuadroClave('101200301')),
                 child: const Text('abrir'))));
     await t.tap(find.text('abrir'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), '482 915');
     await t.tap(find.text('Conectar'));
     await t.pumpAndSettle();
-    expect(clave, '482915');
+    expect(elegida, (clave: '482915', recordar: false));
+
+    await t.tap(find.text('abrir'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'palta2026');
+    await t.tap(find.text('Recordar la contraseña'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Conectar'));
+    await t.pumpAndSettle();
+    expect(elegida, (clave: 'palta2026', recordar: true));
   });
 
   testWidgets('conecta por ID, por tarjeta y busca', (t) async {
@@ -315,7 +314,7 @@ void main() {
     expect(conectados, ['101200399', '101200303']);
     await t.tap(find.byTooltip('Buscar'));
     await t.pumpAndSettle();
-    await t.enterText(find.byType(TextField).last, 'comercio');
+    await t.enterText(find.byType(TextField).last, 'escritorio');
     await t.pumpAndSettle();
     expect(find.text('PC de escritorio'), findsOneWidget);
     expect(find.text('Notebook HP'), findsNothing);

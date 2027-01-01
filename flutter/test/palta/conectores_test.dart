@@ -1,4 +1,4 @@
-// Las dos ventanas principales y la ventana chica, unidas a un programa y una libreta simulados.
+// Las dos ventanas principales y la ventana chica, unidas a un programa simulado.
 import 'dart:async';
 import 'dart:convert';
 
@@ -21,17 +21,24 @@ class _Programa extends Fake implements RustdeskImpl {
   bool cliente = true;
   int estado = 1;
   int conectados = 0;
-  bool libretaPrendida = true;
   final opciones = <String, String>{};
   final locales = <String, String>{kOptionEnableFlutterHttpOnRust: 'Y'};
   final ordenes = <String>[];
   final consultados = <List<String>>[];
   final conContrasena = <String>{};
   String claveFija = '';
-  String nombre = 'Pedro - Palta PC';
-  Map<String, dynamic> libreta = {'tags': [], 'peers': [], 'tag_colors': '{}'};
-  String recientes = '[]';
-  final _respuestas = <String, String>{};
+
+  /// Las PC guardadas, por ID, y cuáles son favoritas.
+  final guardadas = <String, Map<String, String>>{};
+  List<String> favoritos = [];
+  String _lista(Iterable<String> ids) {
+    // Como el programa de verdad: las que no tienen sistema se borran.
+    guardadas.removeWhere((_, pc) => (pc['platform'] ?? '').isEmpty);
+    return jsonEncode([
+      for (final id in ids)
+        if (guardadas[id] != null) {'id': id, ...guardadas[id]!}
+    ]);
+  }
 
   @override
   bool isIncomingOnly({dynamic hint}) => cliente;
@@ -79,14 +86,19 @@ class _Programa extends Fake implements RustdeskImpl {
       jsonEncode({'status_num': estado, 'video_conn_count': conectados});
   @override
   String mainGetCommonSync({required String key, dynamic hint}) =>
-      key == 'palta-version' ? '1.5.50' : '';
+      key == 'palta-version' ? '1.5.51' : '';
   @override
   Future<String> mainGetCommon({required String key, dynamic hint}) async =>
       key == 'permanent-password-set' ? '${claveFija.isNotEmpty}' : '';
   @override
   Future<void> mainSetCommon(
-          {required String key, required String value, dynamic hint}) async =>
-      ordenes.add(key);
+      {required String key, required String value, dynamic hint}) async {
+    ordenes.add(key);
+    if (key == 'palta-agregar') {
+      (guardadas[value] ??= {}).putIfAbsent('platform', () => 'Windows');
+    }
+  }
+
   @override
   Future<bool> mainSetPermanentPasswordWithResult(
       {required String password, dynamic hint}) async {
@@ -98,18 +110,23 @@ class _Programa extends Fake implements RustdeskImpl {
   Future<void> mainUpdateTemporaryPassword({dynamic hint}) async =>
       ordenes.add('renovar');
   @override
-  Future<void> mainLoadRecentPeers({dynamic hint}) async =>
-      platformFFI.tryHandle({'name': 'load_recent_peers', 'peers': recientes});
+  Future<void> mainLoadRecentPeers({dynamic hint}) => platformFFI.tryHandle(
+      {'name': 'load_recent_peers', 'peers': _lista(guardadas.keys)});
   @override
-  Future<String> mainLoadRecentPeersForAb(
-          {required String filter, dynamic hint}) async =>
-      recientes;
+  Future<void> mainLoadFavPeers({dynamic hint}) => platformFFI
+      .tryHandle({'name': 'load_fav_peers', 'peers': _lista(favoritos)});
+  @override
+  Future<List<String>> mainGetFav({dynamic hint}) async => favoritos;
+  @override
+  Future<void> mainStoreFav({required List<String> favs, dynamic hint}) async =>
+      favoritos = favs;
+  @override
+  Future<void> mainSetPeerAlias(
+          {required String id, required String alias, dynamic hint}) async =>
+      (guardadas[id] ??= {})['alias'] = alias;
   @override
   Future<bool> mainPeerHasPassword({required String id, dynamic hint}) async =>
       conContrasena.contains(id);
-  @override
-  Future<bool> mainPeerExists({required String id, dynamic hint}) async =>
-      false;
   @override
   Future<void> queryOnlines({required List<String> ids, dynamic hint}) async =>
       consultados.add(ids);
@@ -119,21 +136,6 @@ class _Programa extends Fake implements RustdeskImpl {
     // Hasta acá llega la prueba: después se abre una ventana de verdad.
     return Completer<String>().future;
   }
-
-  @override
-  Future<String> mainGetMyId({dynamic hint}) async => '375400';
-  @override
-  Future<String> mainGetUuid({dynamic hint}) async => 'uuid';
-  @override
-  String mainGetLoginDeviceInfo({dynamic hint}) => '{}';
-  @override
-  Future<String> mainGetApiServer({dynamic hint}) async => 'http://libreta';
-  @override
-  Future<void> mainClearAb({dynamic hint}) async {}
-  @override
-  Future<void> mainSaveAb({required String json, dynamic hint}) async {}
-  @override
-  Future<void> mainClearGroup({dynamic hint}) async {}
 
   // Cuando la ventana chica pregunta por un clic, responde que fue de esta PC.
   @override
@@ -152,58 +154,6 @@ class _Programa extends Fake implements RustdeskImpl {
           required bool enabled,
           dynamic hint}) async =>
       ordenes.add('$name $enabled');
-
-  @override
-  Future<void> mainHttpRequest(
-      {required String url,
-      required String method,
-      String? body,
-      required String header,
-      dynamic hint}) async {
-    final ruta = Uri.parse(url).path;
-    final pase = (jsonDecode(header) as Map)['Authorization'];
-    if (!libretaPrendida) {
-      _respuestas.remove(url);
-      return;
-    }
-    var codigo = 200;
-    Object? cuerpo;
-    final ficha = {'name': 'pedro', 'display_name': nombre, 'status': 1};
-    if (ruta == '/api/login') {
-      final d = jsonDecode(body!) as Map;
-      if (d['username'] == 'pedro' && d['password'] == 'correcta1') {
-        cuerpo = {'type': 'access_token', 'access_token': 't', 'user': ficha};
-      } else {
-        codigo = 401;
-        cuerpo = {'error': 'Usuario o contraseña incorrectos'};
-      }
-    } else if (pase != 'Bearer t') {
-      codigo = 401;
-      cuerpo = {'error': 'Hay que volver a entrar a la libreta'};
-    } else if (ruta == '/api/currentUser') {
-      cuerpo = ficha;
-    } else if (ruta == '/api/nombre') {
-      nombre = (jsonDecode(body!) as Map)['display_name'];
-      cuerpo = ficha;
-    } else if (ruta == '/api/ab' && method == 'get') {
-      cuerpo = {'licensed_devices': 0, 'data': jsonEncode(libreta)};
-    } else if (ruta == '/api/ab') {
-      libreta = jsonDecode((jsonDecode(body!) as Map)['data']);
-    } else {
-      codigo = 404;
-      cuerpo = {'error': 'no existe'};
-    }
-    _respuestas[url] = jsonEncode({
-      'body': cuerpo == null ? '' : jsonEncode(cuerpo),
-      'headers': {'content-type': 'application/json; charset=utf-8'},
-      'status_code': codigo
-    });
-  }
-
-  @override
-  Future<String?> mainGetHttpStatus(
-          {required String url, dynamic hint}) async =>
-      _respuestas[url];
 }
 
 void main() {
@@ -328,7 +278,7 @@ void main() {
       await t.tap(find.text('Ajustes'));
       await esperar(t);
       expect(find.text('Sin configurar'), findsOneWidget);
-      expect(find.textContaining('Versión 1.5.50'), findsOneWidget);
+      expect(find.textContaining('Versión 1.5.51'), findsOneWidget);
       // En Linux no hay inicio con Windows.
       expect(find.text('Iniciar Palta PC Remoto con Windows'), findsNothing);
       await t.tap(find.text('Contraseña fija'));
@@ -351,47 +301,23 @@ void main() {
   group('técnico', () {
     setUp(() async {
       programa.cliente = false;
-      programa.recientes = jsonEncode([
-        {'id': '101200311', 'hostname': 'DESKTOP-EJEMPLO1', 'hash': 'abc'},
-      ]);
-      await gFFI.userModel.reset(resetOther: true);
+      programa.guardadas['101200311'] = {
+        'hostname': 'DESKTOP-EJEMPLO1',
+        'platform': 'Windows'
+      };
     });
 
-    Future<void> entrar(WidgetTester t, String clave) async {
-      await t.enterText(find.byType(TextField).at(1), 'pedro');
-      await t.enterText(find.byType(TextField).at(2), clave);
-      await t.tap(find.text('Entrar').last);
-      await esperar(t);
-    }
-
-    testWidgets('entra, guarda, consulta, edita, saca y se conecta', (t) async {
+    testWidgets('favoritos: agrega, consulta, cambia el nombre y saca',
+        (t) async {
       await abrir(
           t, const InicioTecnico(errorDelSistema: ''), const Size(800, 560));
-      await t.tap(find.text('Entrar'));
+      // Sin favoritos, empieza en las recientes; con el primero no se cambia sola.
+      await t.tap(find.text('Favorito'));
       await esperar(t);
-      await entrar(t, 'mala');
-      expect(find.text('Usuario o contraseña incorrectos'), findsOneWidget);
-      await entrar(t, 'correcta1');
-      expect(find.text('Entrar a tu libreta'), findsNothing);
-      expect(find.text('Libreta guardada en tu servidor'), findsOneWidget);
+      expect(programa.favoritos, ['101200311']);
+      expect(find.text('En favoritos'), findsOneWidget);
 
-      // De recientes a la libreta, con la contraseña recordada.
-      await t.tap(find.text('Recientes'));
-      await esperar(t);
-      await t.tap(find.text('Guardar'));
-      await esperar(t);
-      await t.enterText(find.byType(TextField).at(1), 'Notebook de Ana');
-      await t.enterText(find.byType(TextField).last, 'Comercio, Familia');
-      await t.tap(find.text('Guardar').last);
-      await esperar(t);
-      var guardada = (programa.libreta['peers'] as List).single;
-      expect(guardada['alias'], 'Notebook de Ana');
-      expect(guardada['hostname'], 'DESKTOP-EJEMPLO1');
-      expect(guardada['hash'], 'abc');
-      expect(guardada['tags'], ['Comercio', 'Familia']);
-      expect(find.text('En la libreta'), findsOneWidget);
-
-      await t.tap(find.text('Libreta'));
+      await t.tap(find.text('Favoritos'));
       await esperar(t, 2);
       expect(programa.consultados.last, ['101200311']);
       await platformFFI.tryHandle({
@@ -402,11 +328,51 @@ void main() {
       await esperar(t);
       expect(find.text('En línea'), findsOneWidget);
 
-      // Con la contraseña guardada en la libreta no la vuelve a pedir.
-      await t.tap(find.text('Notebook de Ana'));
+      await t.tap(find.text('DESKTOP-EJEMPLO1'), buttons: 2);
+      await esperar(t);
+      await t.tap(find.text('Cambiar nombre'));
+      await esperar(t);
+      await t.enterText(find.byType(TextField).at(1), 'PC de Ana');
+      await t.tap(find.text('Guardar'));
+      await esperar(t);
+      expect(programa.guardadas['101200311']!['alias'], 'PC de Ana');
+      expect(find.text('PC de Ana'), findsOneWidget);
+
+      // A mano, una PC a la que nunca se conectó; dos veces no.
+      for (final esperado in [findsNothing, findsOneWidget]) {
+        await t.tap(find.text('Agregar PC'));
+        await esperar(t);
+        await t.enterText(find.byType(TextField).at(1), 'Mostrador');
+        await t.enterText(find.byType(TextField).last, '101 200 312');
+        await t.tap(find.text('Guardar'));
+        await esperar(t);
+        expect(find.text('Esa PC ya está en favoritos.'), esperado);
+      }
+      await t.tap(find.text('Cancelar'));
+      await esperar(t);
+      expect(programa.favoritos, ['101200311', '101200312']);
+      expect(find.text('Mostrador'), findsOneWidget);
+
+      await t.tap(find.text('PC de Ana'), buttons: 2);
+      await esperar(t);
+      await t.tap(find.text('Sacar de favoritos'));
+      await esperar(t);
+      expect(programa.favoritos, ['101200312']);
+      // Sigue guardada, con su nombre.
+      await t.tap(find.text('Recientes'));
+      await esperar(t);
+      expect(find.text('PC de Ana'), findsOneWidget);
+      await cerrar(t);
+    });
+
+    testWidgets('pide la contraseña solo si no está guardada', (t) async {
+      programa.conContrasena.add('101200311');
+      await abrir(
+          t, const InicioTecnico(errorDelSistema: ''), const Size(800, 560));
+      await t.tap(find.text('DESKTOP-EJEMPLO1'));
       await esperar(t);
       expect(programa.ordenes, ['conectar 101200311']);
-      // Sin contraseña guardada, la pide; si se cancela, no se conecta.
+      // Si se cancela, no se conecta.
       await t.enterText(find.byType(TextField).first, '101 200 399');
       await t.tap(find.text('Conectar'));
       await esperar(t);
@@ -414,65 +380,20 @@ void main() {
       await t.tap(find.text('Cancelar'));
       await esperar(t);
       expect(programa.ordenes.length, 1);
-
-      await t.tap(find.text('Notebook de Ana'), buttons: 2);
-      await esperar(t);
-      await t.tap(find.text('Cambiar nombre o etiqueta'));
-      await esperar(t);
-      await t.enterText(find.byType(TextField).at(1), 'PC de Ana');
-      await t.tap(find.text('Guardar').last);
-      await esperar(t);
-      expect((programa.libreta['peers'] as List).single['alias'], 'PC de Ana');
-      expect(find.text('PC de Ana'), findsOneWidget);
-
-      await t.tap(find.text('PC de Ana'), buttons: 2);
-      await esperar(t);
-      await t.tap(find.text('Sacar de la libreta'));
-      await esperar(t);
-      await t.tap(find.text('Sacar'));
-      await esperar(t);
-      expect(programa.libreta['peers'], isEmpty);
-      expect(find.text('Todavía no hay ninguna PC guardada.'), findsOneWidget);
       await cerrar(t);
     });
 
     testWidgets('cambia el nombre que ve el cliente', (t) async {
+      programa.locales['palta-nombre'] = 'Pedro - Palta PC';
       await abrir(
           t, const InicioTecnico(errorDelSistema: ''), const Size(800, 560));
-      await t.tap(find.text('Entrar'));
-      await esperar(t);
-      await entrar(t, 'correcta1');
       await t.tap(find.text('Ajustes'));
       await esperar(t);
-      expect(find.text('pedro'), findsOneWidget);
       await t.enterText(find.byType(TextField), 'Soporte - Palta PC');
       await t.tap(find.text('Guardar'));
       await esperar(t);
       expect(find.text('Guardado'), findsOneWidget);
-      expect(programa.nombre, 'Soporte - Palta PC');
-      // Es lo que el programa le manda a la otra PC al conectarse.
-      expect(jsonDecode(programa.locales['user_info']!)['display_name'],
-          'Soporte - Palta PC');
-      await cerrar(t);
-    });
-
-    testWidgets('sin WireGuard avisa y se recupera solo', (t) async {
-      programa.locales['access_token'] = 't';
-      programa.locales['user_info'] =
-          jsonEncode({'name': 'pedro', 'display_name': 'Pedro - Palta PC'});
-      programa.libretaPrendida = false;
-      programa.libreta['peers'] = [
-        {'id': '101200301', 'alias': 'PC del mostrador'}
-      ];
-      gFFI.userModel.refreshCurrentUser();
-      await abrir(
-          t, const InicioTecnico(errorDelSistema: ''), const Size(800, 560));
-      await esperar(t);
-      expect(find.textContaining('Fijate que WireGuard'), findsOneWidget);
-      programa.libretaPrendida = true;
-      await esperar(t, 32);
-      expect(find.text('PC del mostrador'), findsOneWidget);
-      expect(find.text('Libreta guardada en tu servidor'), findsOneWidget);
+      expect(programa.locales['palta-nombre'], 'Soporte - Palta PC');
       await cerrar(t);
     });
   });

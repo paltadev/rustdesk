@@ -12,8 +12,8 @@ use std::{path::PathBuf, sync::Mutex, time::Instant};
 
 /// Versión de Palta PC, la que se compara para actualizar. Es la de RustDesk con el último número por diez
 /// (1.5.5 -> 1.5.50, 1.5.51...), así una versión propia siempre es mayor que la anterior aunque la base no cambie.
-/// Tiene que coincidir con la etiqueta (v1.5.50): palta/publicar.sh lo controla antes de publicar.
-pub const VERSION: &str = "1.5.50";
+/// Tiene que coincidir con la etiqueta (v1.5.51): palta/publicar.sh lo controla antes de publicar.
+pub const VERSION: &str = "1.5.51";
 pub const GITHUB_OWNER: &str = "paltadev";
 pub const LATEST_RELEASE_URL: &str = "https://github.com/paltadev/rustdesk/releases/latest";
 /// Comienzo del nombre del archivo que baja la actualización automática.
@@ -22,6 +22,9 @@ pub const ARCHIVO_ACTUALIZACION: &str = "PaltaPC-Remoto-";
 
 /// Con la ventana abierta, el cliente puede estar por dictarnos la contraseña: no se actualiza en ese rato.
 const ESPERA_CON_VENTANA: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// El nombre que ve el cliente cuando se conecta el técnico. Se cambia en los ajustes.
+pub const OPCION_NOMBRE: &str = "palta-nombre";
 
 fn marca_tecnico() -> Option<PathBuf> {
     #[cfg(windows)]
@@ -47,22 +50,17 @@ pub fn ajustes_de_fabrica() {
         keys::OPTION_ALLOW_NUMERNIC_ONE_TIME_PASSWORD.to_owned(),
         "Y".to_owned(),
     );
-    if es_tecnico() {
-        // La libreta de la VPS; solo se llega por WireGuard.
-        config::DEFAULT_SETTINGS.write().unwrap().insert(
-            keys::OPTION_API_SERVER.to_owned(),
-            "http://10.88.0.1:8096".to_owned(),
-        );
-    }
     config::OVERWRITE_SETTINGS
         .write()
         .unwrap()
         .insert(keys::OPTION_ALLOW_AUTO_UPDATE.to_owned(), "Y".to_owned());
     // Las pantallas propias son claras: por defecto, el resto del programa también.
-    config::DEFAULT_LOCAL_SETTINGS
-        .write()
-        .unwrap()
-        .insert("theme".to_owned(), "light".to_owned());
+    // Y están en castellano: las ventanas originales también, aunque el sistema esté en otro idioma.
+    config::DEFAULT_LOCAL_SETTINGS.write().unwrap().extend([
+        ("theme".to_owned(), "light".to_owned()),
+        (keys::OPTION_LANGUAGE.to_owned(), "es".to_owned()),
+        (OPCION_NOMBRE.to_owned(), "Pedro - Palta PC".to_owned()),
+    ]);
 }
 
 static SERVIDOR: Mutex<Option<ServerPtr>> = Mutex::new(None);
@@ -70,6 +68,24 @@ static SERVIDOR: Mutex<Option<ServerPtr>> = Mutex::new(None);
 /// El proceso que atiende las conexiones guarda acá su lista para poder cortarlas.
 pub fn guardar_servidor(servidor: ServerPtr) {
     *SERVIDOR.lock().unwrap() = Some(servidor);
+}
+
+static RECORDAR: Mutex<String> = Mutex::new(String::new());
+
+/// Si en «Conectar con…» se pidió recordar la contraseña de este ID. Vale para una sola conexión.
+/// La contraseña se guarda recién cuando la otra PC la acepta.
+pub fn recordar_clave(id: &str) -> bool {
+    std::mem::take(&mut *RECORDAR.lock().unwrap()) == id
+}
+
+/// Deja guardada una PC a la que nunca se conectó, para poder tenerla en favoritos.
+/// RustDesk borra las que no tienen sistema: hasta la primera conexión, que trae el verdadero, va Windows.
+fn agregar_pc(id: &str) {
+    let mut pc = config::PeerConfig::load(id);
+    if pc.info.platform.is_empty() {
+        pc.info.platform = "Windows".to_owned();
+        pc.store(id);
+    }
 }
 
 /// Corta a todos los que estén conectados, como si se apagara el acceso, y sin que reintenten solos.
@@ -127,6 +143,8 @@ pub fn escribir(clave: &str, valor: &str) -> bool {
                 }
             });
         }
+        "palta-agregar" => agregar_pc(valor),
+        "palta-recordar" => *RECORDAR.lock().unwrap() = valor.to_owned(),
         "palta-cortar" => {
             std::thread::spawn(|| {
                 allow_err!(crate::ipc::set_config("palta-cortar", "Y".to_owned()));

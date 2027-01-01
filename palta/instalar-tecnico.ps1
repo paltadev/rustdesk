@@ -3,7 +3,7 @@
 #   irm https://github.com/paltadev/rustdesk/releases/latest/download/instalar-tecnico.ps1 | iex
 #
 # Es el mismo programa que instalan los clientes. Lo unico que cambia es un archivo marca, que habilita
-# conectarse a otras PC y la libreta. Las actualizaciones no lo tocan.
+# conectarse a otras PC. Las actualizaciones no lo tocan.
 # Para volver a la version de cliente: borrar C:\ProgramData\PaltaPC-Remoto\tecnico y reiniciar la PC.
 #
 # Solo ASCII a proposito, igual que instalar.ps1. Las letras con tilde salen de [char].

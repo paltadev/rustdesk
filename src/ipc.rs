@@ -974,12 +974,9 @@ async fn handle(data: Data, stream: &mut Connection) {
         },
         #[cfg(feature = "flutter")]
         Data::VideoConnCount(None) => {
-            let n = crate::server::AUTHED_CONNS
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|x| x.conn_type == crate::server::AuthConnType::Remote)
-                .count();
+            // Todas, no solo las que ven la pantalla: el cliente tiene que enterarse también
+            // cuando le pasan archivos.
+            let n = crate::server::AUTHED_CONNS.lock().unwrap().len();
             allow_err!(stream.send(&Data::VideoConnCount(Some(n))).await);
         }
         Data::Config((name, value)) => match value {
