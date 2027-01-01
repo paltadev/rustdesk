@@ -1,8 +1,10 @@
 // Las dos ventanas principales y la ventana chica, unidas a un programa simulado.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
@@ -86,7 +88,7 @@ class _Programa extends Fake implements RustdeskImpl {
       jsonEncode({'status_num': estado, 'video_conn_count': conectados});
   @override
   String mainGetCommonSync({required String key, dynamic hint}) =>
-      key == 'palta-version' ? '1.5.51' : '';
+      key == 'palta-version' ? '1.5.52' : '';
   @override
   Future<String> mainGetCommon({required String key, dynamic hint}) async =>
       key == 'permanent-password-set' ? '${claveFija.isNotEmpty}' : '';
@@ -154,6 +156,39 @@ class _Programa extends Fake implements RustdeskImpl {
           required bool enabled,
           dynamic hint}) async =>
       ordenes.add('$name $enabled');
+}
+
+/// La ventana para elegir el archivo: siempre responde [ruta].
+class _Selector extends FilePicker {
+  final String? ruta;
+  _Selector(this.ruta);
+
+  @override
+  Future<String?> saveFile(
+          {String? dialogTitle,
+          String? fileName,
+          String? initialDirectory,
+          FileType type = FileType.any,
+          List<String>? allowedExtensions,
+          bool lockParentWindow = false}) async =>
+      ruta;
+
+  @override
+  Future<FilePickerResult?> pickFiles(
+          {String? dialogTitle,
+          String? initialDirectory,
+          FileType type = FileType.any,
+          List<String>? allowedExtensions,
+          Function(FilePickerStatus)? onFileLoading,
+          bool allowCompression = true,
+          bool allowMultiple = false,
+          bool withData = false,
+          bool withReadStream = false,
+          bool lockParentWindow = false}) async =>
+      ruta == null
+          ? null
+          : FilePickerResult(
+              [PlatformFile(path: ruta, name: 'favoritos', size: 1)]);
 }
 
 void main() {
@@ -278,7 +313,7 @@ void main() {
       await t.tap(find.text('Ajustes'));
       await esperar(t);
       expect(find.text('Sin configurar'), findsOneWidget);
-      expect(find.textContaining('Versión 1.5.51'), findsOneWidget);
+      expect(find.textContaining('Versión 1.5.52'), findsOneWidget);
       // En Linux no hay inicio con Windows.
       expect(find.text('Iniciar Palta PC Remoto con Windows'), findsNothing);
       await t.tap(find.text('Contraseña fija'));
@@ -312,10 +347,10 @@ void main() {
       await abrir(
           t, const InicioTecnico(errorDelSistema: ''), const Size(800, 560));
       // Sin favoritos, empieza en las recientes; con el primero no se cambia sola.
-      await t.tap(find.text('Favorito'));
+      await t.tap(find.byTooltip('Agregar a favoritos'));
       await esperar(t);
       expect(programa.favoritos, ['101200311']);
-      expect(find.text('En favoritos'), findsOneWidget);
+      expect(find.byTooltip('Sacar de favoritos'), findsOneWidget);
 
       await t.tap(find.text('Favoritos'));
       await esperar(t, 2);
@@ -362,6 +397,59 @@ void main() {
       await t.tap(find.text('Recientes'));
       await esperar(t);
       expect(find.text('PC de Ana'), findsOneWidget);
+      await cerrar(t);
+    });
+
+    testWidgets('recientes: muestra cuál está en línea', (t) async {
+      programa.guardadas['101200312'] = {'platform': 'Windows'};
+      await abrir(
+          t, const InicioTecnico(errorDelSistema: ''), const Size(800, 560));
+      await esperar(t);
+      expect(programa.consultados.last.toSet(), {'101200311', '101200312'});
+      expect(find.text('En línea'), findsNothing);
+      await platformFFI.tryHandle({
+        'name': 'callback_query_onlines',
+        'onlines': '101200311',
+        'offlines': '101200312'
+      });
+      await esperar(t);
+      expect(find.text('En línea'), findsOneWidget);
+      expect(find.text('Apagada'), findsOneWidget);
+      await cerrar(t);
+    });
+
+    testWidgets('exporta los favoritos y los importa en otro equipo',
+        (t) async {
+      final carpeta = Directory.systemTemp.createTempSync('palta');
+      addTearDown(() => carpeta.deleteSync(recursive: true));
+      FilePicker.platform = _Selector('${carpeta.path}/favoritos.json');
+      Future<void> tocar(String texto) async {
+        await t.runAsync(() async {
+          await t.tap(find.text(texto));
+          await Future.delayed(const Duration(milliseconds: 200));
+        });
+        await esperar(t);
+      }
+
+      programa.guardadas['101200311']!['alias'] = 'PC de Ana';
+      programa.favoritos = ['101200311'];
+      await abrir(
+          t, const InicioTecnico(errorDelSistema: ''), const Size(800, 560));
+      await tocar('Ajustes');
+      await tocar('Exportar');
+      expect(find.textContaining('Exportados: 1.'), findsOneWidget);
+
+      // El otro equipo, vacío.
+      programa.guardadas.clear();
+      programa.favoritos = [];
+      await tocar('Importar');
+      expect(find.text('Agregados: 1.'), findsOneWidget);
+      expect(programa.favoritos, ['101200311']);
+      expect(programa.guardadas['101200311']!['alias'], 'PC de Ana');
+      // Otra vez: no repite ni cambia nada.
+      await tocar('Importar');
+      expect(find.text('Agregados: 0. Ya estaban: 1.'), findsOneWidget);
+      expect(programa.favoritos, ['101200311']);
       await cerrar(t);
     });
 

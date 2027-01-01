@@ -1,4 +1,7 @@
 // Ventana principal de la versión para el técnico.
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
@@ -8,6 +11,7 @@ import '../consts.dart';
 import '../models/peer_model.dart';
 import '../models/platform_model.dart';
 import '../models/state_model.dart';
+import 'archivo_favoritos.dart';
 import 'estado.dart';
 import 'pantallas_cliente.dart';
 import 'pantallas_tecnico.dart';
@@ -102,9 +106,12 @@ class _InicioTecnicoState extends State<InicioTecnico>
   void cadaSegundo() {
     _segundos++;
     if (_pagina == _Pagina.ajustes) leerInicioConWindows();
-    // Quién está en línea: enseguida si cambiaron los favoritos, y si no cada 10 s.
+    // Quién está en línea: enseguida si aparece una PC nueva, y si no cada 10 s.
     if (_pagina == _Pagina.principal && !_minimizada) {
-      final ids = gFFI.favoritePeersModel.peers.map((e) => e.id).toSet();
+      final ids = {
+        for (final p in gFFI.favoritePeersModel.peers) p.id,
+        for (final p in gFFI.recentPeersModel.peers) p.id,
+      };
       if (ids.isNotEmpty &&
           (_segundos % 10 == 0 || !_consultados.containsAll(ids))) {
         _consultados = ids;
@@ -137,7 +144,10 @@ class _InicioTecnicoState extends State<InicioTecnico>
     final favoritos = gFFI.favoritePeersModel.peers.map((p) => p.id).toSet();
     return gFFI.recentPeersModel.peers
         .map((p) => Equipo(
-            id: p.id, nombre: _nombre(p), favorito: favoritos.contains(p.id)))
+            id: p.id,
+            nombre: _nombre(p),
+            enLinea: _enLinea[p.id],
+            favorito: favoritos.contains(p.id)))
         .toList();
   }
 
@@ -160,15 +170,66 @@ class _InicioTecnicoState extends State<InicioTecnico>
   }
 
   Future<String?> _agregar(Equipo e) async {
+    return await _agregarVarios([e]) == 0
+        ? 'Esa PC ya está en favoritos.'
+        : null;
+  }
+
+  /// Devuelve cuántas agregó: las que ya eran favoritas quedan como estaban.
+  Future<int> _agregarVarios(List<Equipo> equipos) async {
     final favoritos = await bind.mainGetFav();
-    if (favoritos.contains(e.id)) return 'Esa PC ya está en favoritos.';
-    await bind.mainSetCommon(key: 'palta-agregar', value: e.id);
-    if (e.nombre.isNotEmpty) {
-      await bind.mainSetPeerAlias(id: e.id, alias: e.nombre);
+    final nuevas = equipos.where((e) => !favoritos.contains(e.id)).toList();
+    for (final e in nuevas) {
+      await bind.mainSetCommon(key: 'palta-agregar', value: e.id);
+      if (e.nombre.isNotEmpty) {
+        await bind.mainSetPeerAlias(id: e.id, alias: e.nombre);
+      }
     }
-    await bind.mainStoreFav(favs: [...favoritos, e.id]);
-    _cargar();
-    return null;
+    if (nuevas.isNotEmpty) {
+      await bind
+          .mainStoreFav(favs: [...favoritos, for (final e in nuevas) e.id]);
+      _cargar();
+    }
+    return nuevas.length;
+  }
+
+  Future<String?> _exportar() async {
+    try {
+      final favoritos = _favoritos;
+      final ruta = await FilePicker.platform.saveFile(
+          dialogTitle: 'Exportar los favoritos',
+          fileName: nombreDelArchivo(DateTime.now()),
+          initialDirectory: Platform.environment['HOME'],
+          type: FileType.custom,
+          allowedExtensions: ['json']);
+      if (ruta == null) return null;
+      await File(ruta).writeAsString(escribirFavoritos(favoritos), flush: true);
+      return 'Exportados: ${favoritos.length}. Archivo: $ruta';
+    } catch (e) {
+      debugPrint('No se pudieron exportar los favoritos: $e');
+      return 'No se pudo guardar el archivo.';
+    }
+  }
+
+  Future<String?> _importar() async {
+    try {
+      final elegido = await FilePicker.platform.pickFiles(
+          dialogTitle: 'Importar favoritos',
+          initialDirectory: Platform.environment['HOME'],
+          type: FileType.custom,
+          allowedExtensions: ['json']);
+      final ruta = elegido?.files.firstOrNull?.path;
+      if (ruta == null) return null;
+      final leidos = leerFavoritos(await File(ruta).readAsString());
+      if (leidos == null) return 'Ese archivo no es de favoritos.';
+      final agregados = await _agregarVarios(leidos);
+      final repetidos = leidos.length - agregados;
+      return 'Agregados: $agregados.'
+          '${repetidos == 0 ? '' : ' Ya estaban: $repetidos.'}';
+    } catch (e) {
+      debugPrint('No se pudieron importar los favoritos: $e');
+      return 'No se pudo leer el archivo.';
+    }
   }
 
   Future<String?> _cambiarNombre(Equipo e) async {
@@ -229,16 +290,20 @@ class _InicioTecnicoState extends State<InicioTecnico>
                       alVerDatos: _verDatosDeEstaPC,
                       alVerAjustes: () => _ir(_Pagina.ajustes));
                 })),
-        _Pagina.ajustes => PantallaAjustesTecnico(
-            nombre: bind.mainGetLocalOption(key: _opcionNombre),
-            alGuardarNombre: _guardarNombre,
-            inicioConWindows: inicioConWindows,
-            claveFija: claveFija,
-            version: versionPalta,
-            alVolver: () => _ir(_Pagina.principal),
-            alCambiarInicio: cambiarInicioConWindows,
-            alVerClaveFija: () => _ir(_Pagina.claveFija),
-            alVerAvanzadas: verAvanzadas),
+        _Pagina.ajustes => AnimatedBuilder(
+            animation: gFFI.favoritePeersModel,
+            builder: (_, __) => PantallaAjustesTecnico(
+                nombre: bind.mainGetLocalOption(key: _opcionNombre),
+                alGuardarNombre: _guardarNombre,
+                alExportar: _favoritos.isEmpty ? null : _exportar,
+                alImportar: _importar,
+                inicioConWindows: inicioConWindows,
+                claveFija: claveFija,
+                version: versionPalta,
+                alVolver: () => _ir(_Pagina.principal),
+                alCambiarInicio: cambiarInicioConWindows,
+                alVerClaveFija: () => _ir(_Pagina.claveFija),
+                alVerAvanzadas: verAvanzadas)),
         _Pagina.detalle => PantallaDetalleClave(
             alVolver: () => _ir(_Pagina.principal),
             alConfigurarFija: () => _ir(_Pagina.claveFija)),

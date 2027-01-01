@@ -12,8 +12,8 @@ use std::{path::PathBuf, sync::Mutex, time::Instant};
 
 /// Versión de Palta PC, la que se compara para actualizar. Es la de RustDesk con el último número por diez
 /// (1.5.5 -> 1.5.50, 1.5.51...), así una versión propia siempre es mayor que la anterior aunque la base no cambie.
-/// Tiene que coincidir con la etiqueta (v1.5.51): palta/publicar.sh lo controla antes de publicar.
-pub const VERSION: &str = "1.5.51";
+/// Tiene que coincidir con la etiqueta (v1.5.52): palta/publicar.sh lo controla antes de publicar.
+pub const VERSION: &str = "1.5.52";
 pub const GITHUB_OWNER: &str = "paltadev";
 pub const LATEST_RELEASE_URL: &str = "https://github.com/paltadev/rustdesk/releases/latest";
 /// Comienzo del nombre del archivo que baja la actualización automática.
@@ -54,10 +54,9 @@ pub fn ajustes_de_fabrica() {
         .write()
         .unwrap()
         .insert(keys::OPTION_ALLOW_AUTO_UPDATE.to_owned(), "Y".to_owned());
-    // Las pantallas propias son claras: por defecto, el resto del programa también.
-    // Y están en castellano: las ventanas originales también, aunque el sistema esté en otro idioma.
+    // Las pantallas propias están en castellano: las ventanas originales también, aunque el
+    // sistema esté en otro idioma. El tema no se fija: sin elegir, sigue al del sistema.
     config::DEFAULT_LOCAL_SETTINGS.write().unwrap().extend([
-        ("theme".to_owned(), "light".to_owned()),
         (keys::OPTION_LANGUAGE.to_owned(), "es".to_owned()),
         (OPCION_NOMBRE.to_owned(), "Pedro - Palta PC".to_owned()),
     ]);

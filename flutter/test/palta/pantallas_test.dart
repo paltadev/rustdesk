@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart' show MyTheme;
+import 'package:flutter_hbb/palta/archivo_favoritos.dart';
 import 'package:flutter_hbb/palta/pantallas_cliente.dart';
 import 'package:flutter_hbb/palta/pantallas_conexion.dart';
 import 'package:flutter_hbb/palta/pantallas_tecnico.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void nada() {}
 Future<String?> bien(Object? _) async => null;
+Future<String?> listo() async => null;
 
 Widget datos({String clave = '482915', VoidCallback alCopiar = nada}) =>
     DatosDeAcceso(
@@ -36,8 +38,12 @@ const equipos = [
   Equipo(id: '101200304', enLinea: false, favorito: true),
 ];
 const recientes = [
-  Equipo(id: '101200301', nombre: 'Notebook mostrador', favorito: true),
-  Equipo(id: '101200311', nombre: 'DESKTOP-EJEMPLO1'),
+  Equipo(
+      id: '101200301',
+      nombre: 'Notebook mostrador',
+      enLinea: true,
+      favorito: true),
+  Equipo(id: '101200311', nombre: 'DESKTOP-EJEMPLO1', enLinea: false),
   Equipo(id: '101200312'),
 ];
 
@@ -63,15 +69,19 @@ const grande = Size(800, 560);
 const chica = Size(300, 462);
 
 Future<void> mostrar(WidgetTester t, Size medida, Widget w,
-    {bool cuadro = false}) async {
+    {bool cuadro = false, bool oscuro = false}) async {
   t.view.physicalSize = medida;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   await t.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: MyTheme.lightTheme,
+      theme: oscuro ? MyTheme.darkTheme : MyTheme.lightTheme,
       home: Scaffold(
-          backgroundColor: cuadro ? const Color(0xFF9A9F94) : Colors.white,
+          backgroundColor: switch ((cuadro, oscuro)) {
+            (false, _) => Colors.white,
+            (true, false) => const Color(0xFF9A9F94),
+            (true, true) => const Color(0xFF0B0D08),
+          },
           body: w)));
   await t.pumpAndSettle();
 }
@@ -123,7 +133,7 @@ void main() {
       const PantallaAjustes(
           inicioConWindows: true,
           claveFija: false,
-          version: '1.5.51',
+          version: '1.5.52',
           alVolver: nada,
           alCambiarInicio: nada,
           alVerClaveFija: nada,
@@ -199,9 +209,11 @@ void main() {
       const PantallaAjustesTecnico(
           nombre: 'Pedro - Palta PC',
           alGuardarNombre: bien,
+          alExportar: listo,
+          alImportar: listo,
           inicioConWindows: null,
           claveFija: false,
-          version: '1.5.51',
+          version: '1.5.52',
           alVolver: nada,
           alCambiarInicio: nada,
           alVerClaveFija: nada,
@@ -209,12 +221,57 @@ void main() {
     ),
   };
 
-  pantallas.forEach((nombre, p) => testWidgets('se dibuja $nombre', (t) async {
-        await mostrar(t, p.$1, p.$3, cuadro: p.$2);
+  for (final oscuro in [false, true]) {
+    pantallas.forEach((nombre, p) {
+      final dibujo = oscuro ? '${nombre}_oscuro' : nombre;
+      testWidgets('se dibuja $dibujo', (t) async {
+        await mostrar(t, p.$1, p.$3, cuadro: p.$2, oscuro: oscuro);
         expect(t.takeException(), isNull);
         await expectLater(
-            find.byType(MaterialApp), matchesGoldenFile('dibujos/$nombre.png'));
-      }));
+            find.byType(MaterialApp), matchesGoldenFile('dibujos/$dibujo.png'));
+      });
+    });
+  }
+
+  // Textos 4,5:1; puntos, bordes de campos e interruptores 3:1.
+  test('los colores se leen en los dos modos', () {
+    double contraste(Color a, Color b) {
+      final l = [a.computeLuminance(), b.computeLuminance()]..sort();
+      return (l[1] + 0.05) / (l[0] + 0.05);
+    }
+
+    for (final p in [Palta.claro, Palta.oscuro]) {
+      for (final fondo in [p.fondo, p.tarjeta, p.elevado, p.superficie]) {
+        for (final texto in [p.tinta, p.secundario, p.error]) {
+          expect(contraste(texto, fondo), greaterThan(4.5));
+        }
+        for (final marca in [p.activo, p.bordeCampo]) {
+          expect(contraste(marca, fondo), greaterThan(3));
+        }
+      }
+      expect(contraste(p.tinta, p.elegido), greaterThan(4.5));
+      expect(contraste(p.tinta, p.gris), greaterThan(4.5));
+      expect(contraste(Palta.claro.tinta, Palta.verde), greaterThan(4.5));
+      expect(contraste(Palta.claro.tinta, Palta.amarillo), greaterThan(4.5));
+    }
+  });
+
+  test('los favoritos van y vuelven por el archivo', () {
+    final leidos = leerFavoritos(escribirFavoritos(equipos))!;
+    expect(leidos.map((e) => (e.id, e.nombre)),
+        equipos.map((e) => (e.id, e.nombre)));
+    expect(leerFavoritos('hola'), isNull);
+    expect(leerFavoritos('[]'), isNull);
+    expect(leerFavoritos('{"favoritos": []}'), isNull);
+    // Lo que no sirve se saltea; lo repetido entra una vez.
+    final raro = escribirFavoritos(const [
+      Equipo(id: '../../algo'),
+      Equipo(id: ''),
+      Equipo(id: '101200301', nombre: 'Uno'),
+      Equipo(id: '101200301', nombre: 'Dos'),
+    ]);
+    expect(leerFavoritos(raro)!.map((e) => e.nombre), ['Uno']);
+  });
 
   // Windows con el texto agrandado o la pantalla chica: se desplaza, no se corta.
   pantallas.forEach(

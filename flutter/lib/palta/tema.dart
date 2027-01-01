@@ -5,25 +5,87 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-abstract class Palta {
+/// Los colores y la letra, en claro y en oscuro. En las pantallas se usa `context.palta`,
+/// que sigue al tema del programa (y ese, si no se eligió otro, al del sistema).
+class Palta {
+  /// Iguales en los dos modos. Lo que va encima se escribe siempre con [claro].
   static const verde = Color(0xFF7DBA27);
-  static const verdeOscuro = Color(0xFF4F7618);
-  static const verdeClaro = Color(0xFFDCEBC4);
   static const amarillo = Color(0xFFD6DA17);
-  static const tinta = Color(0xFF1A2410);
-  static const secundario = Color(0xFF525C47);
-  static const superficie = Color(0xFFF4F7EE);
-  static const gris = Color(0xFFE6E9E0);
-  static const linea = Color(0xFFDFE5D5);
-  static const borde = Color(0xFFAAB59A);
-  static const bordeCampo = Color(0xFF7B8570);
-  static const error = Color(0xFFA3261B);
 
   static const numeros = [FontFeature.tabularFigures()];
 
-  static TextStyle texto(double tamano,
+  final Color fondo;
+
+  /// Campos y tarjetas.
+  final Color tarjeta;
+
+  /// Menús y cuadros, que van por encima de la ventana.
+  final Color elevado;
+
+  /// Barra de arriba y pie.
+  final Color superficie;
+  final Color gris;
+  final Color linea;
+  final Color borde;
+  final Color bordeCampo;
+  final Color tinta;
+  final Color secundario;
+
+  /// Lo prendido y lo que está en línea.
+  final Color activo;
+
+  /// Fondo de la solapa elegida.
+  final Color elegido;
+  final Color error;
+
+  const Palta._(
+      {required this.fondo,
+      required this.tarjeta,
+      required this.elevado,
+      required this.superficie,
+      required this.gris,
+      required this.linea,
+      required this.borde,
+      required this.bordeCampo,
+      required this.tinta,
+      required this.secundario,
+      required this.activo,
+      required this.elegido,
+      required this.error});
+
+  static const claro = Palta._(
+      fondo: Colors.white,
+      tarjeta: Colors.white,
+      elevado: Colors.white,
+      superficie: Color(0xFFF4F7EE),
+      gris: Color(0xFFE6E9E0),
+      linea: Color(0xFFDFE5D5),
+      borde: Color(0xFFAAB59A),
+      bordeCampo: Color(0xFF7B8570),
+      tinta: Color(0xFF1A2410),
+      secundario: Color(0xFF525C47),
+      activo: Color(0xFF4F7618),
+      elegido: Color(0xFFDCEBC4),
+      error: Color(0xFFA3261B));
+
+  static const oscuro = Palta._(
+      fondo: Color(0xFF14180F),
+      tarjeta: Color(0xFF1C2216),
+      elevado: Color(0xFF232A1B),
+      superficie: Color(0xFF1C2216),
+      gris: Color(0xFF2B3323),
+      linea: Color(0xFF323B28),
+      borde: Color(0xFF5C6850),
+      bordeCampo: Color(0xFF828E75),
+      tinta: Color(0xFFEAEFE1),
+      secundario: Color(0xFFAFB9A2),
+      activo: verde,
+      elegido: Color(0xFF324718),
+      error: Color(0xFFFF9C8F));
+
+  TextStyle texto(double tamano,
           {FontWeight peso = FontWeight.w400,
-          Color color = tinta,
+          Color? color,
           double? alto,
           List<FontFeature>? cifras}) =>
       TextStyle(
@@ -31,16 +93,21 @@ abstract class Palta {
           fontFamilyFallback: const ['Segoe UI'],
           fontSize: tamano,
           fontWeight: peso,
-          color: color,
+          color: color ?? tinta,
           height: alto,
           letterSpacing: 0,
           fontFeatures: cifras);
 
-  static final titulo = texto(24, peso: FontWeight.w600, alto: 1.25);
-  static final tituloChico = texto(20, peso: FontWeight.w600, alto: 1.25);
-  static final parrafo = texto(15, color: secundario, alto: 1.5);
-  static final fila = texto(15, peso: FontWeight.w500);
-  static final detalle = texto(14, color: secundario, alto: 1.45);
+  TextStyle get titulo => texto(24, peso: FontWeight.w600, alto: 1.25);
+  TextStyle get tituloChico => texto(20, peso: FontWeight.w600, alto: 1.25);
+  TextStyle get parrafo => texto(15, color: secundario, alto: 1.5);
+  TextStyle get fila => texto(15, peso: FontWeight.w500);
+  TextStyle get detalle => texto(14, color: secundario, alto: 1.45);
+}
+
+extension PaltaDelContexto on BuildContext {
+  Palta get palta =>
+      Theme.of(this).brightness == Brightness.dark ? Palta.oscuro : Palta.claro;
 }
 
 /// Dibujos de línea, los mismos trazos de la maqueta.
@@ -62,6 +129,10 @@ enum Trazo {
   chat('<path d="M4 5h16v11H9l-5 4z"/>'),
   buscar('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>'),
   mas('<path d="M12 5v14M5 12h14"/>'),
+  noFavorito(
+      '<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>'),
+  favorito(
+      '<path fill="#000" d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>'),
   equipo(
       '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),
   nube(
@@ -74,16 +145,16 @@ enum Trazo {
 class Icono extends StatelessWidget {
   final Trazo trazo;
   final double tamano;
-  final Color color;
-  const Icono(this.trazo,
-      {super.key, this.tamano = 20, this.color = Palta.tinta});
+  final Color? color;
+  const Icono(this.trazo, {super.key, this.tamano = 20, this.color});
 
   @override
   Widget build(BuildContext context) => SvgPicture.string(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${trazo.dibujo}</svg>',
       width: tamano,
       height: tamano,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn));
+      colorFilter:
+          ColorFilter.mode(color ?? context.palta.tinta, BlendMode.srcIn));
 }
 
 /// La palta inclinada del logo.
@@ -124,9 +195,8 @@ class Logo extends StatelessWidget {
 /// Logo dentro de un cuadrado, al lado del nombre de quien se conecta.
 class LogoEnCuadro extends StatelessWidget {
   final double lado;
-  final Color fondo;
-  const LogoEnCuadro(
-      {super.key, this.lado = 48, this.fondo = Palta.superficie});
+  final Color? fondo;
+  const LogoEnCuadro({super.key, this.lado = 48, this.fondo});
 
   @override
   Widget build(BuildContext context) => Container(
@@ -134,7 +204,8 @@ class LogoEnCuadro extends StatelessWidget {
       height: lado,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-          color: fondo, borderRadius: BorderRadius.circular(lado / 5)),
+          color: fondo ?? context.palta.superficie,
+          borderRadius: BorderRadius.circular(lado / 5)),
       child: Logo(tamano: lado * 0.7));
 }
 
@@ -161,7 +232,9 @@ class Tocable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final oscuro = fondo == Palta.tinta;
+    final p = context.palta;
+    // El botón principal va al revés que el resto: claro sobre oscuro, o al contrario.
+    final encima = fondo == p.tinta ? p.fondo : p.tinta;
     Widget w = Material(
         color: fondo,
         shape: RoundedRectangleBorder(
@@ -172,9 +245,9 @@ class Tocable extends StatelessWidget {
             onTap: alTocar,
             onSecondaryTapDown: alClicDerecho,
             borderRadius: BorderRadius.circular(radio),
-            hoverColor: (oscuro ? Colors.white : Palta.tinta).withOpacity(0.07),
-            focusColor: (oscuro ? Colors.white : Palta.tinta).withOpacity(0.18),
-            splashColor: (oscuro ? Colors.white : Palta.tinta).withOpacity(0.1),
+            hoverColor: encima.withOpacity(0.07),
+            focusColor: encima.withOpacity(0.18),
+            splashColor: encima.withOpacity(0.1),
             highlightColor: Colors.transparent,
             child: child));
     if (ayuda != null) w = Tooltip(message: ayuda!, child: w);
@@ -206,13 +279,14 @@ class Boton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = principal ? Colors.white : Palta.tinta;
+    final p = context.palta;
+    final color = principal ? p.fondo : p.tinta;
     return Opacity(
         opacity: alTocar == null ? 0.55 : 1,
         child: Tocable(
             alTocar: alTocar,
-            fondo: principal ? Palta.tinta : Colors.white,
-            borde: principal ? null : Palta.borde,
+            fondo: principal ? p.tinta : p.tarjeta,
+            borde: principal ? null : context.palta.borde,
             radio: 10,
             child: Container(
                 height: alto,
@@ -229,7 +303,7 @@ class Boton extends StatelessWidget {
                           child: Text(texto,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: Palta.texto(15,
+                              style: context.palta.texto(15,
                                   peso: FontWeight.w500, color: color))),
                     ]))));
   }
@@ -259,7 +333,7 @@ class Enlace extends StatelessWidget {
                 child: Text(texto,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Palta.texto(tamano))),
+                    style: context.palta.texto(tamano))),
           ])));
 }
 
@@ -275,16 +349,18 @@ class Interruptor extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 3),
       alignment: encendido ? Alignment.centerRight : Alignment.centerLeft,
       decoration: BoxDecoration(
-          color: encendido ? Palta.verdeOscuro : Colors.white,
+          color: encendido ? context.palta.activo : context.palta.tarjeta,
           border: Border.all(
-              color: encendido ? Palta.verdeOscuro : Palta.bordeCampo),
+              color:
+                  encendido ? context.palta.activo : context.palta.bordeCampo),
           borderRadius: BorderRadius.circular(12)),
       child: Container(
           width: 16,
           height: 16,
           decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: encendido ? Colors.white : Palta.bordeCampo)));
+              color:
+                  encendido ? context.palta.fondo : context.palta.bordeCampo)));
 }
 
 /// Renglón de los ajustes: título, aclaración y algo a la derecha.
@@ -306,15 +382,16 @@ class Fila extends StatelessWidget {
     final contenido = Container(
         constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: Palta.linea))),
+        decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: context.palta.linea))),
         child: Row(children: [
           Expanded(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text(titulo, style: Palta.fila),
-                if (detalle != null) Text(detalle!, style: Palta.detalle),
+                Text(titulo, style: context.palta.fila),
+                if (detalle != null)
+                  Text(detalle!, style: context.palta.detalle),
               ])),
           const SizedBox(width: 16),
           derecha,
@@ -366,7 +443,8 @@ class Campo extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (etiqueta != null) ...[
-              Text(etiqueta!, style: Palta.texto(14, peso: FontWeight.w500)),
+              Text(etiqueta!,
+                  style: context.palta.texto(14, peso: FontWeight.w500)),
               const SizedBox(height: 6),
             ],
             SizedBox(
@@ -375,8 +453,8 @@ class Campo extends StatelessWidget {
                     controller: control,
                     obscureText: oculto,
                     autofocus: foco,
-                    cursorColor: Palta.tinta,
-                    style: Palta.texto(tamano),
+                    cursorColor: context.palta.tinta,
+                    style: context.palta.texto(tamano),
                     inputFormatters: [
                       if (maximo != null)
                         LengthLimitingTextInputFormatter(maximo),
@@ -386,24 +464,31 @@ class Campo extends StatelessWidget {
                     onSubmitted: (_) => alEnviar?.call(),
                     decoration: InputDecoration(
                         hintText: ejemplo,
-                        hintStyle: Palta.texto(tamano, color: Palta.secundario),
+                        hintStyle: context.palta
+                            .texto(tamano, color: context.palta.secundario),
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: context.palta.tarjeta,
                         hoverColor: Colors.transparent,
                         isDense: true,
                         contentPadding: EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: (alto - tamano * 1.3) / 2),
-                        border: _borde(Palta.bordeCampo),
-                        enabledBorder: _borde(
-                            error == null ? Palta.bordeCampo : Palta.error),
+                        border: _borde(context.palta.bordeCampo),
+                        enabledBorder: _borde(error == null
+                            ? context.palta.bordeCampo
+                            : context.palta.error),
                         focusedBorder: _borde(
-                            error == null ? Palta.tinta : Palta.error, 2)))),
+                            error == null
+                                ? context.palta.tinta
+                                : context.palta.error,
+                            2)))),
             if (error != null || aclaracion != null) ...[
               const SizedBox(height: 6),
               Text(error ?? aclaracion!,
-                  style: Palta.texto(13,
-                      color: error == null ? Palta.secundario : Palta.error,
+                  style: context.palta.texto(13,
+                      color: error == null
+                          ? context.palta.secundario
+                          : context.palta.error,
                       alto: 1.4)),
             ],
           ]);
@@ -428,7 +513,7 @@ class Pagina extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-      color: Colors.white,
+      color: context.palta.fondo,
       child: LayoutBuilder(
           builder: (context, medida) => SingleChildScrollView(
               child: ConstrainedBox(
@@ -452,7 +537,8 @@ class Pagina extends StatelessWidget {
                                   const SizedBox(height: 14),
                                   Semantics(
                                       header: true,
-                                      child: Text(titulo, style: Palta.titulo)),
+                                      child: Text(titulo,
+                                          style: context.palta.titulo)),
                                   for (final c in children) ...[
                                     SizedBox(height: separacion),
                                     c
@@ -483,9 +569,9 @@ class Cuadro extends StatelessWidget {
       child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Material(
-              color: Colors.white,
+              color: context.palta.elevado,
               elevation: 12,
-              shadowColor: Palta.tinta,
+              shadowColor: Palta.claro.tinta,
               borderRadius: BorderRadius.circular(14),
               child: Container(
                   width: 400,
@@ -496,7 +582,8 @@ class Cuadro extends StatelessWidget {
                       children: [
                         Semantics(
                             header: true,
-                            child: Text(titulo, style: Palta.tituloChico)),
+                            child:
+                                Text(titulo, style: context.palta.tituloChico)),
                         for (final c in children) ...[
                           const SizedBox(height: 16),
                           c
@@ -513,7 +600,8 @@ class Cuadro extends StatelessWidget {
 Future<T?> mostrarCuadro<T>(BuildContext context, WidgetBuilder builder) =>
     showDialog<T>(
         context: context,
-        barrierColor: Palta.tinta.withOpacity(0.45),
+        barrierColor: Palta.claro.tinta.withOpacity(
+            Theme.of(context).brightness == Brightness.dark ? 0.7 : 0.45),
         builder: builder);
 
 /// El ID agrupado de a tres, como lo muestra RustDesk: 101 200 300.

@@ -535,9 +535,8 @@ class _DesktopTabState extends State<DesktopTab>
               : _kTabBarHeight;
           return Container(
             height: alto,
-            color: tabType == DesktopTabType.main &&
-                    Theme.of(context).brightness == Brightness.light
-                ? Palta.superficie
+            color: tabType == DesktopTabType.main
+                ? context.palta.superficie
                 : null,
             child: Column(
               children: [
@@ -663,12 +662,7 @@ class _DesktopTabState extends State<DesktopTab>
                             offstage: !showTitle,
                             child: Text(
                               nombreDeEstaVersion,
-                              style: Palta.texto(13,
-                                  color: Theme.of(context)
-                                          .textTheme
-                                          .titleLarge
-                                          ?.color ??
-                                      Palta.tinta),
+                              style: context.palta.texto(13),
                             ).marginOnly(left: 5))
                       ]).marginOnly(
                         left: 10,

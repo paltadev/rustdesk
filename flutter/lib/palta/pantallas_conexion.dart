@@ -18,10 +18,11 @@ class _QuienSeConecta extends StatelessWidget {
           Text(nombre,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: Palta.texto(17, peso: FontWeight.w600, alto: 1.25)),
+              style:
+                  context.palta.texto(17, peso: FontWeight.w600, alto: 1.25)),
           Text('ID ${idAgrupado(id)}',
-              style: Palta.texto(13,
-                  color: Palta.secundario, cifras: Palta.numeros)),
+              style: context.palta.texto(13,
+                  color: context.palta.secundario, cifras: Palta.numeros)),
         ])),
       ]);
 }
@@ -44,7 +45,7 @@ class PantallaPedido extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-      color: Colors.white,
+      color: context.palta.fondo,
       padding: const EdgeInsets.all(20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _QuienSeConecta(nombre, id),
@@ -54,11 +55,12 @@ class PantallaPedido extends StatelessWidget {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-              Text('Quiere conectarse a este equipo', style: Palta.tituloChico),
+              Text('Quiere conectarse a este equipo',
+                  style: context.palta.tituloChico),
               const SizedBox(height: 18),
               Text(
                   'Aceptá solo si estás hablando con nosotros en este momento.',
-                  style: Palta.parrafo),
+                  style: context.palta.parrafo),
             ]))),
         ...extras,
         if (alAceptar != null) ...[
@@ -107,19 +109,19 @@ class PantallaConexion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-      color: Colors.white,
+      color: context.palta.fondo,
       padding: const EdgeInsets.all(20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _QuienSeConecta(nombre, id),
         const SizedBox(height: 14),
         Container(
             decoration: BoxDecoration(
-                color: terminada ? Palta.gris : Palta.amarillo,
+                color: terminada ? context.palta.gris : Palta.amarillo,
                 borderRadius: BorderRadius.circular(10)),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: DefaultTextStyle(
-                style: Palta.texto(14,
-                    peso: FontWeight.w500, cifras: Palta.numeros),
+                style: (terminada ? context.palta : Palta.claro)
+                    .texto(14, peso: FontWeight.w500, cifras: Palta.numeros),
                 child: Row(children: [
                   Expanded(child: Text(estado)),
                   if (tiempo != null) tiempo!,
@@ -133,7 +135,8 @@ class PantallaConexion extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                         Text('Lo que podemos usar',
-                            style: Palta.texto(13, color: Palta.secundario)),
+                            style: context.palta
+                                .texto(13, color: context.palta.secundario)),
                         const SizedBox(height: 2),
                         for (final p in permisos)
                           Tocable(
@@ -146,7 +149,7 @@ class PantallaConexion extends StatelessWidget {
                                   child: Row(children: [
                                     Expanded(
                                         child: Text(p.nombre,
-                                            style: Palta.texto(14))),
+                                            style: context.palta.texto(14))),
                                     Interruptor(p.encendido),
                                   ]))),
                       ]))),

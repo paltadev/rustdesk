@@ -88,23 +88,25 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
         child: Tocable(
             alTocar: () => setState(() => _elegida = lista),
             radio: 10,
-            fondo: elegida ? Palta.verdeClaro : Colors.transparent,
+            fondo: elegida ? context.palta.elegido : Colors.transparent,
             child: Container(
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
                 child: Text(texto,
-                    style: Palta.texto(14,
+                    style: context.palta.texto(14,
                         peso: FontWeight.w500,
-                        color: elegida ? Palta.tinta : Palta.secundario)))));
+                        color: elegida
+                            ? context.palta.tinta
+                            : context.palta.secundario)))));
   }
 
   Widget _vacio(String texto, [String? boton, VoidCallback? alTocar]) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
         ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child:
-                Text(texto, textAlign: TextAlign.center, style: Palta.parrafo)),
+            child: Text(texto,
+                textAlign: TextAlign.center, style: context.palta.parrafo)),
         if (boton != null) ...[
           const SizedBox(height: 14),
           Boton(boton, alTocar: alTocar)
@@ -148,7 +150,7 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
         ? todos.where((e) => e.coincide(_busqueda.text)).toList()
         : todos;
     return ColoredBox(
-        color: Colors.white,
+        color: context.palta.fondo,
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
@@ -162,7 +164,8 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
                           const SizedBox(height: 14)
                         ],
                         Text('Conectarme a otra PC',
-                            style: Palta.texto(20, peso: FontWeight.w600)),
+                            style:
+                                context.palta.texto(20, peso: FontWeight.w600)),
                         const SizedBox(height: 8),
                         Row(children: [
                           Expanded(
@@ -212,8 +215,9 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
                                   height: 44,
                                   child: Center(
                                       child: _buscando
-                                          ? const Icon(Icons.close,
-                                              size: 20, color: Palta.tinta)
+                                          ? Icon(Icons.close,
+                                              size: 20,
+                                              color: context.palta.tinta)
                                           : const Icono(Trazo.buscar)))),
                           if (_lista == Lista.favoritos)
                             Enlace('Agregar PC',
@@ -223,7 +227,7 @@ class _PantallaTecnicoState extends State<PantallaTecnico> {
                         Expanded(child: _contenido(equipos)),
                       ]))),
           Container(
-              color: Palta.superficie,
+              color: context.palta.superficie,
               constraints: const BoxConstraints(minHeight: 52),
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 4),
               child: Row(children: [
@@ -252,11 +256,12 @@ class _TarjetaEquipo extends StatelessWidget {
     final p = toque.globalPosition;
     PopupMenuItem<AccionEquipo> item(AccionEquipo a, String texto) =>
         PopupMenuItem(
-            value: a, height: 40, child: Text(texto, style: Palta.texto(14)));
+            value: a,
+            height: 40,
+            child: Text(texto, style: context.palta.texto(14)));
     final accion = await showMenu<AccionEquipo>(
         context: context,
-        color: Colors.white,
-        surfaceTintColor: Colors.white,
+        color: context.palta.elevado,
         position: RelativeRect.fromLTRB(p.dx, p.dy, p.dx, p.dy),
         items: [
           item(AccionEquipo.conectar, 'Conectar'),
@@ -276,20 +281,20 @@ class _TarjetaEquipo extends StatelessWidget {
     // En los favoritos manda el nombre; en las recientes, el ID.
     final arriba = !reciente && conNombre ? equipo.nombre : id;
     final abajo = reciente ? equipo.nombre : (conNombre ? id : '');
-    final tenue = Palta.texto(12, color: Palta.secundario);
+    final tenue = context.palta.texto(12, color: context.palta.secundario);
     return Tocable(
         alTocar: alConectar,
         alClicDerecho: (toque) => _menu(context, toque),
-        fondo: Colors.white,
-        borde: Palta.linea,
+        fondo: context.palta.tarjeta,
+        borde: context.palta.linea,
         radio: 10,
         child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: EdgeInsets.only(left: 14, right: reciente ? 4 : 14),
             child: Row(children: [
               Icono(Trazo.equipo,
-                  color: enLinea && !reciente
-                      ? Palta.verdeOscuro
-                      : Palta.bordeCampo),
+                  color: enLinea
+                      ? context.palta.activo
+                      : context.palta.bordeCampo),
               const SizedBox(width: 12),
               Expanded(
                   child: Column(
@@ -299,28 +304,61 @@ class _TarjetaEquipo extends StatelessWidget {
                     Text(arriba,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Palta.texto(14,
+                        style: context.palta.texto(14,
                             peso: FontWeight.w500, cifras: Palta.numeros)),
                     if (abajo.isNotEmpty)
                       Text(abajo,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Palta.texto(13,
-                              color: Palta.secundario, cifras: Palta.numeros)),
+                          style: context.palta.texto(13,
+                              color: context.palta.secundario,
+                              cifras: Palta.numeros)),
                   ])),
               const SizedBox(width: 8),
-              if (reciente && equipo.favorito)
-                Text('En favoritos', style: tenue)
-              else if (reciente)
-                Enlace('Favorito',
-                    icono: Trazo.mas,
-                    tamano: 13,
-                    alTocar: () => alAccion(AccionEquipo.favorito))
-              else if (equipo.enLinea != null)
+              if (equipo.enLinea != null) ...[
+                _Presencia(enLinea),
+                const SizedBox(width: 6),
                 Text(enLinea ? 'En línea' : 'Apagada',
-                    style: enLinea ? Palta.texto(12) : tenue),
+                    style: enLinea ? context.palta.texto(12) : tenue),
+              ],
+              if (reciente) ...[
+                const SizedBox(width: 2),
+                Tocable(
+                    alTocar: () => alAccion(AccionEquipo.favorito),
+                    ayuda: equipo.favorito
+                        ? 'Sacar de favoritos'
+                        : 'Agregar a favoritos',
+                    child: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Center(
+                            child: Icono(
+                                equipo.favorito
+                                    ? Trazo.favorito
+                                    : Trazo.noFavorito,
+                                color: equipo.favorito
+                                    ? context.palta.activo
+                                    : context.palta.bordeCampo)))),
+              ],
             ])));
   }
+}
+
+/// Punto lleno si la PC está en línea, hueco si no.
+class _Presencia extends StatelessWidget {
+  final bool enLinea;
+  const _Presencia(this.enLinea);
+
+  @override
+  Widget build(BuildContext context) => Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: enLinea ? context.palta.activo : null,
+          border: enLinea
+              ? null
+              : Border.all(color: context.palta.bordeCampo, width: 1.5)));
 }
 
 /// Agregar una PC a los favoritos o, si se pasa [equipo], cambiarle el nombre.
@@ -437,7 +475,7 @@ class _CuadroClaveState extends State<CuadroClave> {
                 foco: true,
                 alEnviar: _conectar),
             Text('Si la dejás vacía, el cliente ve un pedido para aceptar.',
-                style: Palta.parrafo),
+                style: context.palta.parrafo),
             Fila('Recordar la contraseña',
                 detalle: 'Solo sirve con la contraseña fija.',
                 derecha: Interruptor(_recordar),
@@ -455,7 +493,7 @@ class CuadroEstaPC extends StatelessWidget {
   Widget build(BuildContext context) => Center(
       child: SingleChildScrollView(
           child: Material(
-              color: Colors.white,
+              color: context.palta.elevado,
               elevation: 12,
               borderRadius: BorderRadius.circular(14),
               child: Container(
@@ -465,7 +503,8 @@ class CuadroEstaPC extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('Datos de esta PC', style: Palta.tituloChico),
+                        Text('Datos de esta PC',
+                            style: context.palta.tituloChico),
                         const SizedBox(height: 16),
                         datos,
                         const SizedBox(height: 10),
@@ -479,6 +518,10 @@ class PantallaAjustesTecnico extends StatefulWidget {
   /// Guarda el nombre que ve el cliente. Devuelve el error, o `null` si pudo.
   final Future<String?> Function(String) alGuardarNombre;
 
+  /// Devuelven qué pasó, o `null` si se canceló. Sin [alExportar], no hay favoritos.
+  final Future<String?> Function()? alExportar;
+  final Future<String?> Function() alImportar;
+
   final bool? inicioConWindows;
   final bool claveFija;
   final String version;
@@ -490,6 +533,8 @@ class PantallaAjustesTecnico extends StatefulWidget {
       {super.key,
       required this.nombre,
       required this.alGuardarNombre,
+      required this.alExportar,
+      required this.alImportar,
       required this.inicioConWindows,
       required this.claveFija,
       required this.version,
@@ -507,6 +552,9 @@ class _PantallaAjustesTecnicoState extends State<PantallaAjustesTecnico> {
   bool _guardado = false;
   String? _error;
 
+  /// Cómo salió la última vez que se exportó o se importó.
+  String? _favoritos;
+
   @override
   void dispose() {
     _nombre.dispose();
@@ -523,6 +571,11 @@ class _PantallaAjustesTecnicoState extends State<PantallaAjustesTecnico> {
     }
   }
 
+  Future<void> _conArchivo(Future<String?> Function() hacer) async {
+    final resultado = await hacer();
+    if (mounted && resultado != null) setState(() => _favoritos = resultado);
+  }
+
   @override
   Widget build(BuildContext context) {
     final vista = _nombre.text.trim();
@@ -534,7 +587,7 @@ class _PantallaAjustesTecnicoState extends State<PantallaAjustesTecnico> {
         pie: PieVersion(widget.version),
         children: [
           const SizedBox(height: 18),
-          Text('Nombre que ve el cliente', style: Palta.fila),
+          Text('Nombre que ve el cliente', style: context.palta.fila),
           const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
@@ -554,22 +607,24 @@ class _PantallaAjustesTecnicoState extends State<PantallaAjustesTecnico> {
           const SizedBox(height: 10),
           Container(
               decoration: BoxDecoration(
-                  color: Palta.superficie,
+                  color: context.palta.superficie,
                   borderRadius: BorderRadius.circular(10)),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Row(children: [
-                const LogoEnCuadro(lado: 40, fondo: Colors.white),
+                LogoEnCuadro(lado: 40, fondo: context.palta.fondo),
                 const SizedBox(width: 12),
                 Expanded(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                       Text('Así aparecés en su pantalla',
-                          style: Palta.texto(13, color: Palta.secundario)),
+                          style: context.palta
+                              .texto(13, color: context.palta.secundario)),
                       Text(vista.isEmpty ? widget.nombre : vista,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Palta.texto(16, peso: FontWeight.w600)),
+                          style:
+                              context.palta.texto(16, peso: FontWeight.w600)),
                     ])),
               ])),
           const SizedBox(height: 10),
@@ -577,6 +632,16 @@ class _PantallaAjustesTecnicoState extends State<PantallaAjustesTecnico> {
             FilaInicioWindows(
                 encendido: widget.inicioConWindows!,
                 alTocar: widget.alCambiarInicio),
+          Fila('Favoritos',
+              detalle: _favoritos ??
+                  'Llevalos a otro equipo con un archivo. No incluye las contraseñas.',
+              derecha: Row(mainAxisSize: MainAxisSize.min, children: [
+                Enlace('Importar',
+                    alTocar: () => _conArchivo(widget.alImportar)),
+                if (widget.alExportar != null)
+                  Enlace('Exportar',
+                      alTocar: () => _conArchivo(widget.alExportar!)),
+              ])),
           Fila('Contraseña fija de esta PC',
               detalle: widget.claveFija ? 'Configurada' : 'Sin configurar',
               derecha: const Icono(Trazo.seguir, tamano: 18),

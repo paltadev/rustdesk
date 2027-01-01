@@ -13,7 +13,7 @@ class _Pie extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-      color: Palta.superficie,
+      color: context.palta.superficie,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Enlace('Cómo funciona', icono: Trazo.ayuda, alTocar: alVerAyuda),
@@ -33,7 +33,7 @@ class _ConPie extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-      color: Colors.white,
+      color: context.palta.fondo,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
             child: LayoutBuilder(
@@ -60,7 +60,7 @@ class Aviso extends StatelessWidget {
           color: Palta.amarillo, borderRadius: BorderRadius.circular(10)),
       padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
       child: Row(children: [
-        Expanded(child: Text(texto, style: Palta.texto(14, alto: 1.4))),
+        Expanded(child: Text(texto, style: Palta.claro.texto(14, alto: 1.4))),
         if (boton != null)
           Tocable(
               alTocar: alTocar,
@@ -69,7 +69,7 @@ class Aviso extends StatelessWidget {
                   alignment: Alignment.center,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(boton!,
-                      style: Palta.texto(14, peso: FontWeight.w600)))),
+                      style: Palta.claro.texto(14, peso: FontWeight.w600)))),
       ]));
 }
 
@@ -126,12 +126,12 @@ class _DatosDeAccesoState extends State<DatosDeAcceso> {
           fit: BoxFit.scaleDown,
           child: SelectableText(valor,
               maxLines: 1,
-              style: Palta.texto(44,
+              style: Palta.claro.texto(44,
                   peso: FontWeight.w600, alto: 1.15, cifras: Palta.numeros))));
 
   @override
   Widget build(BuildContext context) {
-    final etiqueta = Palta.texto(15, peso: FontWeight.w500);
+    final etiqueta = Palta.claro.texto(15, peso: FontWeight.w500);
     final copiado = _copiado?.isActive ?? false;
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,7 +150,7 @@ class _DatosDeAccesoState extends State<DatosDeAcceso> {
                       Container(
                           height: 1,
                           margin: const EdgeInsets.only(top: 14, bottom: 4),
-                          color: Palta.tinta.withOpacity(0.22)),
+                          color: Palta.claro.tinta.withOpacity(0.22)),
                       Row(children: [
                         Flexible(
                             child: Text('Contraseña de un solo uso',
@@ -158,10 +158,12 @@ class _DatosDeAccesoState extends State<DatosDeAcceso> {
                         Tocable(
                             alTocar: widget.alVerDetalle,
                             ayuda: 'Qué es la contraseña de un solo uso',
-                            child: const SizedBox(
+                            child: SizedBox(
                                 width: 44,
                                 height: 44,
-                                child: Center(child: Icono(Trazo.info)))),
+                                child: Center(
+                                    child: Icono(Trazo.info,
+                                        color: Palta.claro.tinta)))),
                       ]),
                       Transform.translate(
                           offset: const Offset(0, -8),
@@ -171,11 +173,12 @@ class _DatosDeAccesoState extends State<DatosDeAcceso> {
                                 alTocar: widget.alRenovar,
                                 radio: 10,
                                 ayuda: 'Cambiar la contraseña',
-                                child: const SizedBox(
+                                child: SizedBox(
                                     width: 44,
                                     height: 44,
-                                    child:
-                                        Center(child: Icono(Trazo.renovar)))),
+                                    child: Center(
+                                        child: Icono(Trazo.renovar,
+                                            color: Palta.claro.tinta)))),
                           ])),
                     ],
                   ])),
@@ -223,10 +226,10 @@ class PantallaPrincipal extends StatelessWidget {
               Semantics(
                   header: true,
                   child: Text('Pasale estos datos a tu técnico de Palta PC',
-                      style: Palta.titulo)),
+                      style: context.palta.titulo)),
               const SizedBox(height: 8),
               Text('Quien tiene estos datos puede acceder a tu PC.',
-                  style: Palta.parrafo),
+                  style: context.palta.parrafo),
             ]),
             Padding(
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -235,10 +238,10 @@ class PantallaPrincipal extends StatelessWidget {
               Container(
                   width: 9,
                   height: 9,
-                  decoration: const BoxDecoration(
-                      color: Palta.verdeOscuro, shape: BoxShape.circle)),
+                  decoration: BoxDecoration(
+                      color: context.palta.activo, shape: BoxShape.circle)),
               const SizedBox(width: 9),
-              Text('Listo para conectarse', style: Palta.texto(14)),
+              Text('Listo para conectarse', style: context.palta.texto(14)),
             ]),
           ]));
 }
@@ -248,7 +251,9 @@ class PantallaEstado extends StatelessWidget {
   final Trazo icono;
   final String titulo;
   final String texto;
-  final Color fondo;
+
+  /// Hay alguien conectado: el cartel va en amarillo.
+  final bool activa;
   final Widget? boton;
   final String? aclaracion;
   final VoidCallback alVerAyuda;
@@ -258,7 +263,7 @@ class PantallaEstado extends StatelessWidget {
       required this.icono,
       required this.titulo,
       required this.texto,
-      this.fondo = Palta.gris,
+      this.activa = false,
       this.boton,
       this.aclaracion,
       required this.alVerAyuda,
@@ -269,7 +274,7 @@ class PantallaEstado extends StatelessWidget {
       : icono = Trazo.reloj,
         titulo = 'Preparando la conexión',
         texto = 'En unos segundos vas a ver el ID y la contraseña.',
-        fondo = Palta.gris,
+        activa = false,
         boton = null,
         aclaracion = null;
 
@@ -281,7 +286,7 @@ class PantallaEstado extends StatelessWidget {
       : icono = Trazo.sinRed,
         titulo = 'No hay conexión a internet',
         texto = 'Revisá el Wi-Fi o el cable de red.',
-        fondo = Palta.gris,
+        activa = false,
         boton = Boton('Probar de nuevo',
             icono: Trazo.renovar, principal: true, alTocar: alReintentar),
         aclaracion =
@@ -295,7 +300,7 @@ class PantallaEstado extends StatelessWidget {
       : icono = Trazo.equipo,
         titulo = 'El acceso remoto está apagado',
         texto = 'Mientras esté apagado, nadie puede conectarse a esta PC.',
-        fondo = Palta.gris,
+        activa = false,
         boton = Boton('Prender', principal: true, alTocar: alPrender),
         aclaracion = null;
 
@@ -308,38 +313,43 @@ class PantallaEstado extends StatelessWidget {
         titulo = 'Conexión activa',
         texto =
             'Podés ver todo lo que hacemos. Si necesitás la compu, avisanos o cortá la conexión.',
-        fondo = Palta.amarillo,
+        activa = true,
         boton = Boton('Cortar la conexión', alTocar: alCortar),
         aclaracion = null;
 
   @override
-  Widget build(BuildContext context) => _ConPie(
-      pie: _Pie(alVerAyuda: alVerAyuda, alVerAjustes: alVerAjustes),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Semantics(
-            liveRegion: true,
-            child: Container(
-                decoration: BoxDecoration(
-                    color: fondo, borderRadius: BorderRadius.circular(14)),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icono(icono, tamano: 28),
-                      const SizedBox(height: 12),
-                      Text(titulo,
-                          style: Palta.texto(22,
-                              peso: FontWeight.w600, alto: 1.25)),
-                      const SizedBox(height: 12),
-                      Text(texto, style: Palta.texto(15, alto: 1.5)),
-                    ]))),
-        if (boton != null) ...[const SizedBox(height: 20), boton!],
-        if (aclaracion != null) ...[
-          const SizedBox(height: 20),
-          Text(aclaracion!, style: Palta.parrafo)
-        ],
-      ]));
+  Widget build(BuildContext context) {
+    final cartel = activa ? Palta.claro : context.palta;
+    return _ConPie(
+        pie: _Pie(alVerAyuda: alVerAyuda, alVerAjustes: alVerAjustes),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Semantics(
+              liveRegion: true,
+              child: Container(
+                  decoration: BoxDecoration(
+                      color: activa ? Palta.amarillo : cartel.gris,
+                      borderRadius: BorderRadius.circular(14)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icono(icono, tamano: 28, color: cartel.tinta),
+                        const SizedBox(height: 12),
+                        Text(titulo,
+                            style: cartel.texto(22,
+                                peso: FontWeight.w600, alto: 1.25)),
+                        const SizedBox(height: 12),
+                        Text(texto, style: cartel.texto(15, alto: 1.5)),
+                      ]))),
+          if (boton != null) ...[const SizedBox(height: 20), boton!],
+          if (aclaracion != null) ...[
+            const SizedBox(height: 20),
+            Text(aclaracion!, style: context.palta.parrafo)
+          ],
+        ]));
+  }
 }
 
 class _Apartado extends StatelessWidget {
@@ -350,9 +360,9 @@ class _Apartado extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(titulo, style: Palta.texto(15, peso: FontWeight.w600)),
+        Text(titulo, style: context.palta.texto(15, peso: FontWeight.w600)),
         const SizedBox(height: 3),
-        Text(texto, style: Palta.parrafo),
+        Text(texto, style: context.palta.parrafo),
       ]);
 }
 
@@ -401,9 +411,10 @@ class PieVersion extends StatelessWidget {
   const PieVersion(this.version, {super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      Text('Versión $version. Con tecnología de RustDesk, software libre.',
-          style: Palta.texto(13, color: Palta.secundario, alto: 1.5));
+  Widget build(BuildContext context) => Text(
+      'Versión $version. Con tecnología de RustDesk, software libre.',
+      style:
+          context.palta.texto(13, color: context.palta.secundario, alto: 1.5));
 }
 
 const _flecha = Icono(Trazo.seguir, tamano: 18);
@@ -474,7 +485,7 @@ class PantallaAjustes extends StatelessWidget {
             Fila('Actualizaciones',
                 detalle: 'Se instalan automáticamente.',
                 derecha: alActualizar == null
-                    ? Text('Al día', style: Palta.detalle)
+                    ? Text('Al día', style: context.palta.detalle)
                     : Enlace('Actualizar ahora', alTocar: alActualizar)),
             FilaAvanzadas(alTocar: alVerAvanzadas),
           ]);
@@ -552,7 +563,7 @@ class _PantallaClaveFijaState extends State<PantallaClaveFija> {
           children: [
             Text(
                 'Con ella Palta PC puede entrar cuando haga falta, sin pedirte los datos. Pasásela solo a tu técnico.',
-                style: Palta.parrafo),
+                style: context.palta.parrafo),
             Campo(
                 etiqueta: 'Contraseña nueva',
                 control: _nueva,
@@ -580,6 +591,6 @@ class _PantallaClaveFijaState extends State<PantallaClaveFija> {
                       principal: true, alTocar: _guardando ? null : _guardar)),
             ]),
             Text('La podés cambiar o sacar cuando quieras, en Ajustes.',
-                style: Palta.parrafo),
+                style: context.palta.parrafo),
           ]);
 }
